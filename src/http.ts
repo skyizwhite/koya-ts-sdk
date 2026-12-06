@@ -30,7 +30,7 @@ export class KoyaError extends Error {
 function authHeaders(path: string, transport: Transport): Record<string, string> {
   if (path.startsWith("/api/")) {
     if (!transport.deliveryKey) throw new Error("koya-ts-sdk: the delivery API needs a deliveryKey");
-    return { "X-KOYA-DELIVERY-KEY": transport.deliveryKey };
+    return { Authorization: `Bearer ${transport.deliveryKey}` };
   }
   if (path.startsWith("/admin/api/")) {
     if (!transport.managementKey) throw new Error("koya-ts-sdk: the admin API needs a managementKey");

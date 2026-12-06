@@ -6,7 +6,7 @@ import { mockFetch } from "./support.ts";
 
 const options = { baseUrl: "https://cms.example.com/", space: "website", deliveryKey: "koya_d" };
 
-test("getList sends the delivery key and joins list parameters", async () => {
+test("getList sends the delivery key as a Bearer token and joins list parameters", async () => {
   const { fetch, calls } = mockFetch({ body: { contents: [], totalCount: 0, offset: 0, limit: 5 } });
   const client = createClient<KoyaModels>({ ...options, fetch });
   const page = await client.getList("blog", {
@@ -20,7 +20,8 @@ test("getList sends the delivery key and joins list parameters", async () => {
   assert.equal(page.totalCount, 0);
   const [call] = calls;
   assert.equal(call?.url.origin + call!.url.pathname, "https://cms.example.com/api/v1/website/lists/blog");
-  assert.equal(call?.headers.get("x-koya-delivery-key"), "koya_d");
+  assert.equal(call?.headers.get("authorization"), "Bearer koya_d");
+  assert.equal(call?.headers.get("x-koya-delivery-key"), null);
   assert.deepEqual(Object.fromEntries(call!.url.searchParams), {
     limit: "5",
     orders: "-publishedAt,title",

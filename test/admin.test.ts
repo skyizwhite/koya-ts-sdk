@@ -11,7 +11,7 @@ test("the admin API is called with the management key as a Bearer token", async 
   const { fetch, calls } = mockFetch({ body: { owner: false, management: true, space: "website", version: "0.8.0" } });
   const me = await createAdminClient({ ...options, fetch }).getMe();
   assert.equal(me.space, "website");
-  assert.equal(calls[0]?.url.pathname, "/admin/api/me");
+  assert.equal(calls[0]?.url.pathname, "/admin/api/v1/me");
   assert.equal(calls[0]?.headers.get("authorization"), "Bearer koya_mgmt_x");
   assert.equal(calls[0]?.headers.get("x-koya-delivery-key"), null);
 });
@@ -23,7 +23,7 @@ test("deploy sends the schema, with force=true only when asked", async () => {
   await admin.deploySchema(schema);
   await admin.deploySchema(schema, { force: true });
   assert.equal(calls[0]?.method, "PUT");
-  assert.equal(calls[0]?.url.pathname, "/admin/api/website/schema");
+  assert.equal(calls[0]?.url.pathname, "/admin/api/v1/website/schema");
   assert.equal(calls[0]?.url.search, "");
   assert.equal(calls[1]?.url.searchParams.get("force"), "true");
   assert.deepEqual(JSON.parse(String(calls[0]?.body)), schema);
@@ -36,12 +36,12 @@ test("content writes send what the admin API takes", async () => {
   await admin.updateListContent("blog", "hello", { slug: null });
   await admin.publishListContent("blog", "hello", { publishedAt: "2026-09-20T00:00:00.000Z" });
   assert.equal(await admin.getListContentDraftKey("blog", "hello"), "dk");
-  assert.equal(calls[0]?.url.pathname, "/admin/api/website/lists/blog");
+  assert.equal(calls[0]?.url.pathname, "/admin/api/v1/website/lists/blog");
   assert.deepEqual(JSON.parse(String(calls[0]?.body)), { data: { title: "Hello", tags: ["t1"] }, publish: true });
   assert.equal(calls[1]?.method, "PATCH");
   assert.deepEqual(JSON.parse(String(calls[1]?.body)), { data: { slug: null } });
-  assert.equal(calls[2]?.url.pathname, "/admin/api/website/lists/blog/hello/publish");
-  assert.equal(calls[3]?.url.pathname, "/admin/api/website/lists/blog/hello/draft-key");
+  assert.equal(calls[2]?.url.pathname, "/admin/api/v1/website/lists/blog/hello/publish");
+  assert.equal(calls[3]?.url.pathname, "/admin/api/v1/website/lists/blog/hello/draft-key");
 });
 
 test("a list content is read at its slug as at its id", async () => {
@@ -49,7 +49,7 @@ test("a list content is read at its slug as at its id", async () => {
   const admin = createAdminClient<KoyaModels>({ ...options, fetch });
   await admin.getListContentBySlug("blog", "hello-world");
   assert.equal(calls[0]?.method, "GET");
-  assert.equal(calls[0]?.url.pathname, "/admin/api/website/lists/blog/slugs/hello-world");
+  assert.equal(calls[0]?.url.pathname, "/admin/api/v1/website/lists/blog/slugs/hello-world");
 });
 
 test("an object model's content is reached through its model, without an id", async () => {
@@ -63,7 +63,7 @@ test("an object model's content is reached through its model, without an id", as
   await admin.unpublishObject("site-settings");
   await admin.discardObjectDraft("site-settings");
   assert.equal(await admin.getObjectDraftKey("site-settings"), "dk");
-  const base = "/admin/api/website/objects/site-settings";
+  const base = "/admin/api/v1/website/objects/site-settings";
   assert.deepEqual(
     calls.map((c) => `${c.method} ${c.url.pathname}`),
     [`GET ${base}`, `PATCH ${base}`, `POST ${base}/publish`, `POST ${base}/unpublish`, `POST ${base}/discard-draft`, `POST ${base}/draft-key`],
@@ -75,7 +75,7 @@ test("an object model's content is reached through its model, without an id", as
 test("the admin list searches with q", async () => {
   const { fetch, calls } = mockFetch({ body: { contents: [], totalCount: 0, offset: 0, limit: 10 } });
   await createAdminClient<KoyaModels>({ ...options, fetch }).getList("blog", { q: "macros", filters: "title[exists]" });
-  assert.equal(calls[0]?.url.pathname, "/admin/api/website/lists/blog");
+  assert.equal(calls[0]?.url.pathname, "/admin/api/v1/website/lists/blog");
   assert.deepEqual(Object.fromEntries(calls[0]!.url.searchParams), { q: "macros", filters: "title[exists]" });
 });
 

@@ -1,32 +1,42 @@
 openapi: 3.1.0
 info:
   title: koya
-  version: 0.23.0
+  version: 0.26.0
   summary: Delivery and admin APIs of a koya server
   description: |
     Two JSON APIs on one server.
 
     * The **delivery API** (`/api/v1`) reads published content with a per-space
-      **delivery key**, created on the space's *Keys* page. It answers browsers
+      **delivery key** as a Bearer token, created on the space's *Keys* page.
+      It answers browsers
       on any origin: a preflight `OPTIONS` gets `204` with
       `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET`,
-      `Access-Control-Allow-Headers: X-KOYA-DELIVERY-KEY` and
+      `Access-Control-Allow-Headers: Authorization` and
       `Access-Control-Max-Age: 86400`, and every answer carries
       `Access-Control-Allow-Origin: *`. The admin API answers no cross-origin
       request.
-    * The **admin API** (`/admin/api`) manages the schema, contents, keys and media
+    * The **admin API** (`/admin/api/v1`) manages the schema, contents, keys and media
       with a **management key** (made on the space's *Keys* page) as a Bearer
-      token. A key belongs to one space: every route but `/admin/api/me` names a
+      token. A key belongs to one space: every route but `/admin/api/v1/me` names a
       space, and a key sent to another space's route is refused with 403. The
       owner secret and the admin UI's session only log into the admin UI.
 
-    Bodies use camelCase keys. Timestamps are ISO 8601 in UTC with milliseconds
+    A route has one URL: a path that ends in a slash, or a method a route does
+    not list, answers `404 not_found`, as an unknown path does. A `401`
+    carries `WWW-Authenticate: Bearer`. Sent with a valid key, a path outside `v1`, or
+    too short to name a space, answers `404`, not `403`.
+
+    Bodies use camelCase keys. A request body holding a key or a part its
+    operation does not take is refused with `400 bad_request`, except the
+    schema document, whose unknown keys are `invalid_schema`. Timestamps are ISO 8601 in UTC with milliseconds
     (`2026-09-20T05:04:03.123Z`). Every error is
     `{"error": {"code", "message", "details"?}}`; any route can also answer
     `500 internal_error`. Any route given a request body over 21 MB answers
-    `413 too_large` before reading it. The
-    schema document is specified in SCHEMA.md, and API.md walks through both
-    APIs. koya-ts-sdk (https://github.com/skyizwhite/koya-ts-sdk) wraps them.
+    `413 too_large` before reading it. Any route given a JSON or multipart
+    body it cannot read, such as JSON that is not well formed or nests more
+    than 128 levels deep, answers `400 bad_json`. The
+    schema document is specified in schema.md, and what a webhook is sent in
+    webhooks.md. koya-ts-sdk (https://github.com/skyizwhite/koya-ts-sdk) wraps them.
   license:
     name: AGPL-3.0-or-later
     url: https://www.gnu.org/licenses/agpl-3.0.html
@@ -187,7 +197,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
 
-  /admin/api/me:
+  /admin/api/v1/me:
     get:
       operationId: getMe
       tags: [server]
@@ -201,7 +211,7 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
-  /admin/api/{space}/schema:
+  /admin/api/v1/{space}/schema:
     parameters:
       - $ref: "#/components/parameters/space"
     get:
@@ -211,7 +221,7 @@ paths:
       security: [{ managementKey: [] }]
       responses:
         "200":
-          description: The schema document (see SCHEMA.md); empty `models` before any deploy
+          description: The schema document (see schema.md); empty `models` before any deploy
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Schema" }
@@ -268,7 +278,7 @@ paths:
                     - { op: remove_field, path: blog.summary, destructive: true, description: "! - blog.summary (text)" }
         "413": { $ref: "#/components/responses/TooLarge" }
 
-  /admin/api/{space}/schema/plan:
+  /admin/api/v1/{space}/schema/plan:
     parameters:
       - $ref: "#/components/parameters/space"
     post:
@@ -293,7 +303,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "413": { $ref: "#/components/responses/TooLarge" }
 
-  /admin/api/{space}/lists/{model}:
+  /admin/api/v1/{space}/lists/{model}:
     parameters:
       - $ref: "#/components/parameters/space"
       - $ref: "#/components/parameters/model"
@@ -354,7 +364,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
-  /admin/api/{space}/lists/{model}/{id}:
+  /admin/api/v1/{space}/lists/{model}/{id}:
     description: A list content; every route under it answers 404 for an `object` model.
     parameters:
       - $ref: "#/components/parameters/space"
@@ -382,8 +392,9 @@ paths:
         `data` is merged onto the current draft (or, without one, the published
         data): keys present replace, a `null` value removes the key, keys absent
         stay. A key that is no field of the model is refused (`unknown_field`),
-        `null` or not. The result is validated whole. A new draft key is issued, so earlier
-        preview links stop working. When the result is what the content holds
+        `null` or not. The result is validated whole. The content's draft key is
+        kept, and one is issued when it has none, so a preview link lasts as long
+        as its draft. When the result is what the content holds
         already, nothing is written -- no draft, no revision, no webhook -- and
         the content comes back as it is; when it is the published data again,
         the draft is dropped, as `discard-draft` would.
@@ -425,7 +436,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/lists/{model}/slugs/{slug}:
+  /admin/api/v1/{space}/lists/{model}/slugs/{slug}:
     description: |
       A list content found by its published slug or its draft's. 404 for an
       `object` model, a model without exactly one slug field, or a slug two
@@ -489,7 +500,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/lists/{model}/{id}/publish:
+  /admin/api/v1/{space}/lists/{model}/{id}/publish:
     post:
       operationId: publishAdminListContent
       tags: [lists]
@@ -522,7 +533,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
-  /admin/api/{space}/lists/{model}/{id}/unpublish:
+  /admin/api/v1/{space}/lists/{model}/{id}/unpublish:
     post:
       operationId: unpublishAdminListContent
       tags: [lists]
@@ -554,7 +565,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/lists/{model}/{id}/discard-draft:
+  /admin/api/v1/{space}/lists/{model}/{id}/discard-draft:
     post:
       operationId: discardAdminListContentDraft
       tags: [lists]
@@ -580,14 +591,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
 
-  /admin/api/{space}/lists/{model}/{id}/draft-key:
+  /admin/api/v1/{space}/lists/{model}/{id}/draft-key:
     post:
       operationId: getAdminListContentDraftKey
       tags: [lists]
       summary: The list content's draft key
       description: |
-        For building preview URLs. Generated on first call; replaced whenever a
-        draft is saved.
+        For building preview URLs. Issued when a draft is created or a content
+        unpublished, or by this call when there is none; kept while the draft is
+        saved, and cleared when the draft is published or discarded.
       security: [{ managementKey: [] }]
       parameters:
         - $ref: "#/components/parameters/space"
@@ -607,7 +619,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/objects/{model}:
+  /admin/api/v1/{space}/objects/{model}:
     parameters:
       - $ref: "#/components/parameters/space"
       - $ref: "#/components/parameters/model"
@@ -658,7 +670,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
-  /admin/api/{space}/objects/{model}/publish:
+  /admin/api/v1/{space}/objects/{model}/publish:
     post:
       operationId: publishAdminObject
       tags: [objects]
@@ -695,7 +707,7 @@ paths:
         "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
-  /admin/api/{space}/objects/{model}/unpublish:
+  /admin/api/v1/{space}/objects/{model}/unpublish:
     post:
       operationId: unpublishAdminObject
       tags: [objects]
@@ -722,7 +734,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/objects/{model}/discard-draft:
+  /admin/api/v1/{space}/objects/{model}/discard-draft:
     post:
       operationId: discardAdminObjectDraft
       tags: [objects]
@@ -749,7 +761,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
 
-  /admin/api/{space}/objects/{model}/draft-key:
+  /admin/api/v1/{space}/objects/{model}/draft-key:
     post:
       operationId: getAdminObjectDraftKey
       tags: [objects]
@@ -775,7 +787,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/keys:
+  /admin/api/v1/{space}/keys:
     parameters:
       - $ref: "#/components/parameters/space"
     get:
@@ -819,7 +831,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "413": { $ref: "#/components/responses/TooLarge" }
 
-  /admin/api/{space}/keys/{id}:
+  /admin/api/v1/{space}/keys/{id}:
     delete:
       operationId: deleteDeliveryKey
       tags: [keys]
@@ -834,7 +846,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
-  /admin/api/{space}/media:
+  /admin/api/v1/{space}/media:
     parameters:
       - $ref: "#/components/parameters/space"
     get:
@@ -860,7 +872,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MediaList" }
-        "400": { $ref: "#/components/responses/BadQuery" }
+        "400":
+          description: "`bad_query`: a `limit` or an `offset` that is not an integer or is negative, or an `offset` too large"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -870,7 +886,7 @@ paths:
       summary: Upload images
       description: |
         `multipart/form-data` with one or more `file` parts and an optional `alt`
-        applied to all of them. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
+        applied to all of them; any other part is refused with `400 bad_request`. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
         together, decided by the file's leading bytes; the part's Content-Type is
         ignored. The whole request body is limited to 21 MB. A JPEG, PNG or WebP
         is stored without its metadata but its orientation and colour profile.
@@ -887,6 +903,7 @@ paths:
                   type: array
                   items: { type: string, format: binary }
                 alt: { type: string }
+              additionalProperties: false
       responses:
         "201":
           description: The stored media, in upload order
@@ -914,7 +931,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
 
-  /admin/api/{space}/media/{id}:
+  /admin/api/v1/{space}/media/{id}:
     parameters:
       - $ref: "#/components/parameters/space"
       - $ref: "#/components/parameters/id"
@@ -946,6 +963,7 @@ paths:
               required: [alt]
               properties:
                 alt: { type: string }
+              additionalProperties: false
       responses:
         "200":
           description: The updated media
@@ -977,11 +995,8 @@ paths:
 components:
   securitySchemes:
     deliveryKey:
-      # the scheme's type is OpenAPI's own word; the header keeps its name for
-      # the sake of the clients already sending it
-      type: apiKey
-      in: header
-      name: X-KOYA-DELIVERY-KEY
+      type: http
+      scheme: bearer
       description: A delivery key of the space being read (`koya_…`); one from another space is 403.
     managementKey:
       type: http
@@ -1066,8 +1081,8 @@ components:
       description: |
         Comma-separated top-level fields to keep in each content; applied after
         `include` and media expansion. A custom field or a repeater is kept
-        whole. The system
-        fields are always kept.
+        whole. The system fields are always kept, and may be named. A name that
+        is neither a field of the model nor a system field is `400 bad_query`.
     include:
       name: include
       in: query
@@ -1098,17 +1113,20 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     BadQuery:
-      description: "`bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), or a bad integer"
+      description: "`bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`/`fields`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), or a bad integer"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     InvalidSchema:
-      description: "`invalid_schema` (the document breaks SCHEMA.md) or `bad_json`"
+      description: "`invalid_schema` (the document breaks schema.md) or `bad_json`"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     Unauthorized:
       description: "`unauthorized`: missing or wrong delivery key or management key"
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, const: Bearer }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
@@ -1118,7 +1136,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     NotFound:
-      description: "`not_found`: unknown model, content, media or endpoint"
+      description: "`not_found`: unknown model, content, media or endpoint; a path ending in a slash or a method the route does not list is no endpoint"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
@@ -1128,7 +1146,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     ValidationFailed:
-      description: "`validation_failed`: `details` lists each problem (codes are in SCHEMA.md)"
+      description: "`validation_failed`: `details` lists each problem (codes are in schema.md)"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
@@ -1181,8 +1199,8 @@ components:
         field: { type: string, examples: [title, meta.title, "blocks[1].text"] }
         code:
           type: string
-          description: See SCHEMA.md "Content values"
-          examples: [required, unique, max_length, pattern, slug, integer, min, max, option, type, unknown_field, custom_field]
+          description: See schema.md "Content values"
+          examples: [required, unique, max_length, pattern, slug, integer, min, max, option, type, unknown_field, custom_field, reference]
         message: { type: string }
 
     Me:
@@ -1190,12 +1208,13 @@ components:
       required: [space, version]
       properties:
         space: { type: string, description: "the space the management key is limited to" }
-        version: { type: string, examples: ["0.23.0"] }
+        version: { type: string, examples: ["0.26.0"] }
 
     Schema:
       type: object
-      description: One space's schema document; SCHEMA.md is normative. The space is named by the URL, not by the document.
+      description: One space's schema document; schema.md is normative. The space is named by the URL, not by the document. A key it does not name, here or in what it holds, is refused with `invalid_schema`.
       required: [koyaSchema]
+      additionalProperties: false
       properties:
         koyaSchema: { type: integer, const: 1 }
         webhooks:
@@ -1219,6 +1238,7 @@ components:
         `repeater`, none is `unique` or carries `was`, and none is named
         `fieldId`, which names a repeater row's custom field.
       required: [name, fields]
+      additionalProperties: false
       properties:
         name: { $ref: "#/components/schemas/FieldName" }
         fields:
@@ -1229,6 +1249,7 @@ components:
     Model:
       type: object
       required: [name, kind]
+      additionalProperties: false
       properties:
         name: { type: string, pattern: "^[a-z][a-z0-9-]*$" }
         kind: { type: string, enum: [list, object] }
@@ -1259,7 +1280,7 @@ components:
           description: |
             The name this model had. A deploy renames it and moves its
             contents instead of dropping them; the stored schema keeps the
-            new name alone, so a GET never returns it. See SCHEMA.md.
+            new name alone, so a GET never returns it. See schema.md.
         fields:
           type: array
           description: Responses always carry it.
@@ -1267,7 +1288,7 @@ components:
 
     Field:
       description: |
-        A field of a model. Each `type` takes its own options (SCHEMA.md
+        A field of a model. Each `type` takes its own options (schema.md
         "Field"); any other key is refused with `invalid_schema`. `was` names
         the field this one was renamed from — a deploy moves the key in every
         stored content — and is never returned by a GET.
@@ -1492,15 +1513,15 @@ components:
       type: object
       description: |
         Belongs to the space and fires for every model unless `only` narrows it.
-        Sent every event; the payload's `event` says which. An `events` key from
-        older schemas is ignored.
+        Sent every event; the payload's `event` says which.
       required: [url]
+      additionalProperties: false
       properties:
         label: { type: string, minLength: 1, description: "Unique within the schema. Defaults to `url`; responses always carry it" }
         url:
           type: string
           pattern: "^[Hh][Tt][Tt][Pp][Ss]?://."
-          description: Starts with `http://` or `https://`. See SCHEMA.md for which addresses are sent to.
+          description: Starts with `http://` or `https://`. See schema.md for which addresses are sent to.
         only:
           description: The model name, or model names without repeats, this webhook is narrowed to; absent means every model.
           oneOf:
@@ -1555,10 +1576,12 @@ components:
 
     CreateContent:
       type: object
+      additionalProperties: false
       required: [data]
       properties:
         data: { $ref: "#/components/schemas/ContentData" }
         publish: { type: [boolean, "null"], default: false, description: "`null` is as absent" }
+        id: { type: "null", description: "The server makes the id: `null` is as absent, and any other value is refused" }
         createdAt: { $ref: "#/components/schemas/Timestamp" }
         updatedAt: { $ref: "#/components/schemas/Timestamp" }
         publishedAt: { $ref: "#/components/schemas/Timestamp" }
@@ -1566,12 +1589,14 @@ components:
 
     UpdateDraft:
       type: object
+      additionalProperties: false
       required: [data]
       properties:
         data: { $ref: "#/components/schemas/ContentData" }
 
     PublishContent:
       type: object
+      additionalProperties: false
       properties:
         data:
           description: "`null` is as absent"
@@ -1581,7 +1606,7 @@ components:
     ContentData:
       type: object
       description: |
-        Field name to value, as SCHEMA.md "Content values" defines them. Ids for
+        Field name to value, as schema.md "Content values" defines them. Ids for
         `media` and `reference` fields; arrays on `many` fields; an object of
         its fields' values on a `custom` field; an array of rows on a
         `repeater`, each an object naming its custom field in `fieldId` beside
@@ -1594,7 +1619,9 @@ components:
       description: |
         Delivery shape: the data with the system fields merged in. `media` fields
         are expanded to Media objects (or `null` when the file is gone); `richtext`
-        HTML has its `/media/` URLs made absolute; `reference` fields are ids
+        HTML is as it was sent, not sanitised (schema.md "Content values"), except
+        that the `src` and `href` attributes that start with `/media/` are made
+        absolute, however they are quoted; `reference` fields are ids
         unless embedded through `include`; the same goes for the fields inside
         a `custom` field and a `repeater`'s rows, which keep their `fieldId`. With `fields`, only the named data
         fields are present; the system fields always are.
@@ -1602,11 +1629,14 @@ components:
       properties:
         id: { type: string, description: "12 lowercase letters and digits, made by the server; a content stored before keeps the id it had" }
         createdAt: { $ref: "#/components/schemas/Timestamp" }
-        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: The content's last write, a draft saved included, so it moves while the published data stays the same.
         publishedAt:
           oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
         revisedAt:
           oneOf: [{ $ref: "#/components/schemas/Timestamp" }, { type: "null" }]
+          description: When the content was last published; every publish sets it, the same data again included, and saving a draft leaves it as it is.
       additionalProperties: true
       example:
         id: k3x9m2qa7t0b
@@ -1686,7 +1716,7 @@ components:
         url: { type: string, description: "Absolute: KOYA_BASE_URL + /media/{space}/{id}.{ext}" }
         filename: { type: string, description: The uploaded file's base name }
         mime: { type: string, enum: [image/png, image/jpeg, image/gif, image/webp] }
-        size: { type: integer, description: Bytes, as stored }
+        size: { type: integer, description: "Bytes, as stored" }
         width:
           oneOf: [{ type: integer }, { type: "null" }]
         height:
@@ -1700,7 +1730,7 @@ components:
         - type: object
           required: [references]
           properties:
-            references: { type: integer, description: The number of contents that use it in a `media` or `richtext` field of the current schema, one inside a custom field or a repeater's rows included }
+            references: { type: integer, description: "The number of contents that use it in a `media` or `richtext` field of the current schema, one inside a custom field or a repeater's rows included" }
 
     DeliveryKeys:
       type: object

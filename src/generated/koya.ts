@@ -6,7 +6,7 @@ export type Timestamp = string;
 
 export interface ValidationProblem {
   field: string;
-  /** See SCHEMA.md "Content values" */
+  /** See schema.md "Content values" */
   code: string;
   message: string;
 }
@@ -74,8 +74,7 @@ export interface Me {
 
 /**
  * Belongs to the space and fires for every model unless `only` narrows it.
- * Sent every event; the payload's `event` says which. An `events` key from
- * older schemas is ignored.
+ * Sent every event; the payload's `event` says which.
  */
 export interface Webhook {
   /**
@@ -84,7 +83,7 @@ export interface Webhook {
      */
   label?: string;
   /**
-     * Starts with `http://` or `https://`. See SCHEMA.md for which addresses are sent to.
+     * Starts with `http://` or `https://`. See schema.md for which addresses are sent to.
      * @pattern ^[Hh][Tt][Tt][Pp][Ss]?://.
      */
   url: string;
@@ -352,7 +351,7 @@ export interface RepeaterField {
 }
 
 /**
- * A field of a model. Each `type` takes its own options (SCHEMA.md
+ * A field of a model. Each `type` takes its own options (schema.md
  * "Field"); any other key is refused with `invalid_schema`. `was` names
  * the field this one was renamed from — a deploy moves the key in every
  * stored content — and is never returned by a GET.
@@ -389,7 +388,7 @@ export interface Model {
   /**
      * The name this model had. A deploy renames it and moves its
      * contents instead of dropping them; the stored schema keeps the
-     * new name alone, so a GET never returns it. See SCHEMA.md.
+     * new name alone, so a GET never returns it. See schema.md.
      * @pattern ^[a-z][a-z0-9-]*$
      */
   was?: string;
@@ -410,7 +409,7 @@ export interface CustomField {
 }
 
 /**
- * One space's schema document; SCHEMA.md is normative. The space is named by the URL, not by the document.
+ * One space's schema document; schema.md is normative. The space is named by the URL, not by the document. A key it does not name, here or in what it holds, is refused with `invalid_schema`.
  */
 export interface Schema {
   koyaSchema: 1;
@@ -433,7 +432,7 @@ export interface DeployResult {
 }
 
 /**
- * Field name to value, as SCHEMA.md "Content values" defines them. Ids for
+ * Field name to value, as schema.md "Content values" defines them. Ids for
  * `media` and `reference` fields; arrays on `many` fields; an object of
  * its fields' values on a `custom` field; an array of rows on a
  * `repeater`, each an object naming its custom field in `fieldId` beside
@@ -449,6 +448,11 @@ export interface CreateContent {
      * @nullable
      */
   publish?: boolean | null;
+  /**
+     * The server makes the id: `null` is as absent, and any other value is refused
+     * @nullable
+     */
+  id?: null;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
   publishedAt?: Timestamp;
@@ -468,7 +472,9 @@ export interface PublishContent {
 /**
  * Delivery shape: the data with the system fields merged in. `media` fields
  * are expanded to Media objects (or `null` when the file is gone); `richtext`
- * HTML has its `/media/` URLs made absolute; `reference` fields are ids
+ * HTML is as it was sent, not sanitised (schema.md "Content values"), except
+ * that the `src` and `href` attributes that start with `/media/` are made
+ * absolute, however they are quoted; `reference` fields are ids
  * unless embedded through `include`; the same goes for the fields inside
  * a `custom` field and a `repeater`'s rows, which keep their `fieldId`. With `fields`, only the named data
  * fields are present; the system fields always are.
@@ -477,8 +483,10 @@ export interface Content {
   /** 12 lowercase letters and digits, made by the server; a content stored before keeps the id it had */
   id: string;
   createdAt: Timestamp;
+  /** The content's last write, a draft saved included, so it moves while the published data stays the same. */
   updatedAt: Timestamp;
   publishedAt: Timestamp | null;
+  /** When the content was last published; every publish sets it, the same data again included, and saving a draft leaves it as it is. */
   revisedAt: Timestamp | null;
   [key: string]: unknown;
  }
@@ -546,7 +554,7 @@ export interface Media {
   /** The uploaded file's base name */
   filename: string;
   mime: MediaMime;
-  /** Bytes */
+  /** Bytes, as stored */
   size: number;
   width: number | null;
   height: number | null;
@@ -555,7 +563,7 @@ export interface Media {
 }
 
 export type MediaWithReferences = Media & {
-  /** The number of contents that use it in a `media` or `richtext` field of the current schema */
+  /** The number of contents that use it in a `media` or `richtext` field of the current schema, one inside a custom field or a repeater's rows included */
   references: number;
 };
 
@@ -584,12 +592,12 @@ export interface MediaList {
 export type BadRequestResponse = ApiError;
 
 /**
- * `bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), or a bad integer
+ * `bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`/`fields`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), or a bad integer
  */
 export type BadQueryResponse = ApiError;
 
 /**
- * `invalid_schema` (the document breaks SCHEMA.md) or `bad_json`
+ * `invalid_schema` (the document breaks schema.md) or `bad_json`
  */
 export type InvalidSchemaResponse = ApiError;
 
@@ -604,7 +612,7 @@ export type UnauthorizedResponse = ApiError;
 export type ForbiddenResponse = ApiError;
 
 /**
- * `not_found`: unknown model, content, media or endpoint
+ * `not_found`: unknown model, content, media or endpoint; a path ending in a slash or a method the route does not list is no endpoint
  */
 export type NotFoundResponse = ApiError;
 
@@ -614,7 +622,7 @@ export type NotFoundResponse = ApiError;
 export type TooLargeResponse = ApiError;
 
 /**
- * `validation_failed`: `details` lists each problem (codes are in SCHEMA.md)
+ * `validation_failed`: `details` lists each problem (codes are in schema.md)
  */
 export type ValidationFailedResponse = ApiError;
 
@@ -670,8 +678,8 @@ export type QParameter = string;
 /**
  * Comma-separated top-level fields to keep in each content; applied after
  * `include` and media expansion. A custom field or a repeater is kept
- * whole. The system
- * fields are always kept.
+ * whole. The system fields are always kept, and may be named. A name that
+ * is neither a field of the model nor a system field is `400 bad_query`.
  */
 export type FieldsParameter = string;
 
@@ -719,8 +727,8 @@ orders?: OrdersParameter;
 /**
  * Comma-separated top-level fields to keep in each content; applied after
  * `include` and media expansion. A custom field or a repeater is kept
- * whole. The system
- * fields are always kept.
+ * whole. The system fields are always kept, and may be named. A name that
+ * is neither a field of the model nor a system field is `400 bad_query`.
  */
 fields?: FieldsParameter;
 /**
@@ -770,8 +778,8 @@ export type GetListContentParams = {
 /**
  * Comma-separated top-level fields to keep in each content; applied after
  * `include` and media expansion. A custom field or a repeater is kept
- * whole. The system
- * fields are always kept.
+ * whole. The system fields are always kept, and may be named. A name that
+ * is neither a field of the model nor a system field is `400 bad_query`.
  */
 fields?: FieldsParameter;
 /**
@@ -799,8 +807,8 @@ export type GetListContentBySlugParams = {
 /**
  * Comma-separated top-level fields to keep in each content; applied after
  * `include` and media expansion. A custom field or a repeater is kept
- * whole. The system
- * fields are always kept.
+ * whole. The system fields are always kept, and may be named. A name that
+ * is neither a field of the model nor a system field is `400 bad_query`.
  */
 fields?: FieldsParameter;
 /**
@@ -828,8 +836,8 @@ export type GetObjectParams = {
 /**
  * Comma-separated top-level fields to keep in each content; applied after
  * `include` and media expansion. A custom field or a repeater is kept
- * whole. The system
- * fields are always kept.
+ * whole. The system fields are always kept, and may be named. A name that
+ * is neither a field of the model nor a system field is `400 bad_query`.
  */
 fields?: FieldsParameter;
 /**
@@ -1143,7 +1151,7 @@ export const getGetMeUrl = () => {
 
 
 
-  return `/admin/api/me`
+  return `/admin/api/v1/me`
 }
 
 /**
@@ -1167,7 +1175,7 @@ export const getGetSchemaUrl = (space: string,) => {
 
 
 
-  return `/admin/api/${space}/schema`
+  return `/admin/api/v1/${space}/schema`
 }
 
 /**
@@ -1199,7 +1207,7 @@ export const getDeploySchemaUrl = (space: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/admin/api/${space}/schema?${stringifiedParams}` : `/admin/api/${space}/schema`
+  return stringifiedParams.length > 0 ? `/admin/api/v1/${space}/schema?${stringifiedParams}` : `/admin/api/v1/${space}/schema`
 }
 
 /**
@@ -1250,7 +1258,7 @@ export const getPlanSchemaUrl = (space: string,) => {
 
 
 
-  return `/admin/api/${space}/schema/plan`
+  return `/admin/api/v1/${space}/schema/plan`
 }
 
 /**
@@ -1298,7 +1306,7 @@ export const getGetAdminListUrl = (space: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/admin/api/${space}/lists/${model}?${stringifiedParams}` : `/admin/api/${space}/lists/${model}`
+  return stringifiedParams.length > 0 ? `/admin/api/v1/${space}/lists/${model}?${stringifiedParams}` : `/admin/api/v1/${space}/lists/${model}`
 }
 
 /**
@@ -1328,7 +1336,7 @@ export const getCreateAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}`
+  return `/admin/api/v1/${space}/lists/${model}`
 }
 
 /**
@@ -1378,7 +1386,7 @@ export const getGetAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}`
+  return `/admin/api/v1/${space}/lists/${model}/${id}`
 }
 
 /**
@@ -1406,15 +1414,16 @@ export const getUpdateAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}`
+  return `/admin/api/v1/${space}/lists/${model}/${id}`
 }
 
 /**
  * `data` is merged onto the current draft (or, without one, the published
  * data): keys present replace, a `null` value removes the key, keys absent
  * stay. A key that is no field of the model is refused (`unknown_field`),
- * `null` or not. The result is validated whole. A new draft key is issued, so earlier
- * preview links stop working. When the result is what the content holds
+ * `null` or not. The result is validated whole. The content's draft key is
+ * kept, and one is issued when it has none, so a preview link lasts as long
+ * as its draft. When the result is what the content holds
  * already, nothing is written -- no draft, no revision, no webhook -- and
  * the content comes back as it is; when it is the published data again,
  * the draft is dropped, as `discard-draft` would.
@@ -1457,7 +1466,7 @@ export const getDeleteAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}`
+  return `/admin/api/v1/${space}/lists/${model}/${id}`
 }
 
 /**
@@ -1488,7 +1497,7 @@ export const getGetAdminListContentBySlugUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/slugs/${slug}`
+  return `/admin/api/v1/${space}/lists/${model}/slugs/${slug}`
 }
 
 /**
@@ -1516,7 +1525,7 @@ export const getUpdateAdminListContentBySlugUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/slugs/${slug}`
+  return `/admin/api/v1/${space}/lists/${model}/slugs/${slug}`
 }
 
 /**
@@ -1560,7 +1569,7 @@ export const getDeleteAdminListContentBySlugUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/slugs/${slug}`
+  return `/admin/api/v1/${space}/lists/${model}/slugs/${slug}`
 }
 
 /**
@@ -1589,7 +1598,7 @@ export const getPublishAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}/publish`
+  return `/admin/api/v1/${space}/lists/${model}/${id}/publish`
 }
 
 /**
@@ -1636,7 +1645,7 @@ export const getUnpublishAdminListContentUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}/unpublish`
+  return `/admin/api/v1/${space}/lists/${model}/${id}/unpublish`
 }
 
 /**
@@ -1670,7 +1679,7 @@ export const getDiscardAdminListContentDraftUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}/discard-draft`
+  return `/admin/api/v1/${space}/lists/${model}/${id}/discard-draft`
 }
 
 /**
@@ -1699,12 +1708,13 @@ export const getGetAdminListContentDraftKeyUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/lists/${model}/${id}/draft-key`
+  return `/admin/api/v1/${space}/lists/${model}/${id}/draft-key`
 }
 
 /**
- * For building preview URLs. Generated on first call; replaced whenever a
- * draft is saved.
+ * For building preview URLs. Issued when a draft is created or a content
+ * unpublished, or by this call when there is none; kept while the draft is
+ * saved, and cleared when the draft is published or discarded.
  * @summary The list content's draft key
  */
 export const getAdminListContentDraftKey = async (space: string,
@@ -1728,7 +1738,7 @@ export const getGetAdminObjectUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}`
+  return `/admin/api/v1/${space}/objects/${model}`
 }
 
 /**
@@ -1755,7 +1765,7 @@ export const getUpdateAdminObjectUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}`
+  return `/admin/api/v1/${space}/objects/${model}`
 }
 
 /**
@@ -1799,7 +1809,7 @@ export const getPublishAdminObjectUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}/publish`
+  return `/admin/api/v1/${space}/objects/${model}/publish`
 }
 
 /**
@@ -1844,7 +1854,7 @@ export const getUnpublishAdminObjectUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}/unpublish`
+  return `/admin/api/v1/${space}/objects/${model}/unpublish`
 }
 
 /**
@@ -1872,7 +1882,7 @@ export const getDiscardAdminObjectDraftUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}/discard-draft`
+  return `/admin/api/v1/${space}/objects/${model}/discard-draft`
 }
 
 /**
@@ -1900,7 +1910,7 @@ export const getGetAdminObjectDraftKeyUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/objects/${model}/draft-key`
+  return `/admin/api/v1/${space}/objects/${model}/draft-key`
 }
 
 /**
@@ -1927,7 +1937,7 @@ export const getListDeliveryKeysUrl = (space: string,) => {
 
 
 
-  return `/admin/api/${space}/keys`
+  return `/admin/api/v1/${space}/keys`
 }
 
 /**
@@ -1951,7 +1961,7 @@ export const getCreateDeliveryKeyUrl = (space: string,) => {
 
 
 
-  return `/admin/api/${space}/keys`
+  return `/admin/api/v1/${space}/keys`
 }
 
 /**
@@ -1992,7 +2002,7 @@ export const getDeleteDeliveryKeyUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/keys/${id}`
+  return `/admin/api/v1/${space}/keys/${id}`
 }
 
 /**
@@ -2025,7 +2035,7 @@ export const getListMediaUrl = (space: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/admin/api/${space}/media?${stringifiedParams}` : `/admin/api/${space}/media`
+  return stringifiedParams.length > 0 ? `/admin/api/v1/${space}/media?${stringifiedParams}` : `/admin/api/v1/${space}/media`
 }
 
 /**
@@ -2050,12 +2060,12 @@ export const getUploadMediaUrl = (space: string,) => {
 
 
 
-  return `/admin/api/${space}/media`
+  return `/admin/api/v1/${space}/media`
 }
 
 /**
  * `multipart/form-data` with one or more `file` parts and an optional `alt`
- * applied to all of them. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
+ * applied to all of them; any other part is refused with `400 bad_request`. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
  * together, decided by the file's leading bytes; the part's Content-Type is
  * ignored. The whole request body is limited to 21 MB. A JPEG, PNG or WebP
  * is stored without its metadata but its orientation and colour profile.
@@ -2086,7 +2096,7 @@ export const getGetMediaUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/media/${id}`
+  return `/admin/api/v1/${space}/media/${id}`
 }
 
 /**
@@ -2112,7 +2122,7 @@ export const getUpdateMediaUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/media/${id}`
+  return `/admin/api/v1/${space}/media/${id}`
 }
 
 /**
@@ -2153,7 +2163,7 @@ export const getDeleteMediaUrl = (space: string,
 
 
 
-  return `/admin/api/${space}/media/${id}`
+  return `/admin/api/v1/${space}/media/${id}`
 }
 
 /**
