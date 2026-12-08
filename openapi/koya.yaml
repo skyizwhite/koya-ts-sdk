@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: koya
-  version: 0.26.0
+  version: 0.27.0
   summary: Delivery and admin APIs of a koya server
   description: |
     Two JSON APIs on one server.
@@ -32,7 +32,7 @@ info:
     (`2026-09-20T05:04:03.123Z`). Every error is
     `{"error": {"code", "message", "details"?}}`; any route can also answer
     `500 internal_error`. Any route given a request body over 21 MB answers
-    `413 too_large` before reading it. Any route given a JSON or multipart
+    `413 too_large`. Any route given a JSON or multipart
     body it cannot read, such as JSON that is not well formed or nests more
     than 128 levels deep, answers `400 bad_json`. The
     schema document is specified in schema.md, and what a webhook is sent in
@@ -441,7 +441,7 @@ paths:
       A list content found by its published slug or its draft's. 404 for an
       `object` model, a model without exactly one slug field, or a slug two
       contents hold.
-      Publishing and the rest are done at its id.
+      It is saved, published and deleted at its id.
     parameters:
       - $ref: "#/components/parameters/space"
       - $ref: "#/components/parameters/model"
@@ -457,45 +457,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminContent" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-    patch:
-      operationId: updateAdminListContentBySlug
-      tags: [lists]
-      summary: Save a draft of a list content found by its slug
-      description: As `updateAdminListContent`.
-      security: [{ managementKey: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/UpdateDraft" }
-      responses:
-        "200":
-          description: The content with its new draft
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AdminContent" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "413": { $ref: "#/components/responses/TooLarge" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
-    delete:
-      operationId: deleteAdminListContentBySlug
-      tags: [lists]
-      summary: Delete a list content found by its slug
-      description: As `deleteAdminListContent`.
-      security: [{ managementKey: [] }]
-      responses:
-        "200": { $ref: "#/components/responses/Deleted" }
-        "409":
-          description: "`in_use`: other contents refer to it through a reference field of the current schema, one inside a custom field or a repeater's rows included; the message names how many"
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ApiError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -808,7 +769,7 @@ paths:
       operationId: createDeliveryKey
       tags: [keys]
       summary: Create a delivery key
-      description: The plaintext `key` appears in this response only; the server stores its SHA-256.
+      description: The plaintext `key` appears in this response only and cannot be read back later.
       security: [{ managementKey: [] }]
       requestBody:
         required: false
@@ -1208,7 +1169,7 @@ components:
       required: [space, version]
       properties:
         space: { type: string, description: "the space the management key is limited to" }
-        version: { type: string, examples: ["0.26.0"] }
+        version: { type: string, examples: ["0.27.0"] }
 
     Schema:
       type: object
@@ -1290,8 +1251,8 @@ components:
       description: |
         A field of a model. Each `type` takes its own options (schema.md
         "Field"); any other key is refused with `invalid_schema`. `was` names
-        the field this one was renamed from — a deploy moves the key in every
-        stored content — and is never returned by a GET.
+        the field this one was renamed from — a deploy keeps the field's values
+        under the new name — and is never returned by a GET.
       oneOf:
         - $ref: "#/components/schemas/TextField"
         - $ref: "#/components/schemas/TextareaField"
@@ -1344,7 +1305,7 @@ components:
         help: { $ref: "#/components/schemas/FieldHelp" }
         required: { type: boolean }
         maxLength: { type: integer, minimum: 1 }
-        pattern: { type: string, description: A cl-ppcre (Perl-style) regular expression }
+        pattern: { type: string, description: A Perl-style regular expression }
         unique: { type: boolean }
 
     TextareaField:
@@ -1549,9 +1510,10 @@ components:
 
     Misfit:
       type: object
-      required: [id, field, version, message]
+      required: [id, label, field, version, message]
       properties:
         id: { type: string }
+        label: { type: string, description: "The name the admin UI shows for the content: its model's label field, or its id", examples: ["Hello world"] }
         field: { type: string, description: "The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row", examples: ["title", "blocks[1].text"] }
         version: { type: string, enum: [published, draft] }
         message: { type: string, examples: ["must be at most 50 characters"] }

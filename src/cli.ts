@@ -67,7 +67,8 @@ function printChanges(changes: readonly Change[]) {
     // the server's description already starts with "!" on a destructive change
     console.log(change.destructive ? change.description : `  ${change.description}`);
     for (const misfit of change.misfits ?? []) {
-      console.log(`    ${misfit.id} ${misfit.field} (${misfit.version}): ${misfit.message}`);
+      const name = misfit.label === misfit.id ? misfit.id : `${misfit.label} (${misfit.id})`;
+      console.log(`    ${name} ${misfit.field} (${misfit.version}): ${misfit.message}`);
     }
   }
 }

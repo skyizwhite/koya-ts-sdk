@@ -39,6 +39,8 @@ export const MisfitVersion = {
 
 export interface Misfit {
   id: string;
+  /** The name the admin UI shows for the content: its model's label field, or its id */
+  label: string;
   /** The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row */
   field: string;
   version: MisfitVersion;
@@ -126,7 +128,7 @@ export interface TextField {
   required?: boolean;
   /** @minimum 1 */
   maxLength?: number;
-  /** A cl-ppcre (Perl-style) regular expression */
+  /** A Perl-style regular expression */
   pattern?: string;
   unique?: boolean;
 }
@@ -353,8 +355,8 @@ export interface RepeaterField {
 /**
  * A field of a model. Each `type` takes its own options (schema.md
  * "Field"); any other key is refused with `invalid_schema`. `was` names
- * the field this one was renamed from — a deploy moves the key in every
- * stored content — and is never returned by a GET.
+ * the field this one was renamed from — a deploy keeps the field's values
+ * under the new name — and is never returned by a GET.
  */
 export type Field = TextField | TextareaField | RichtextField | NumberField | BooleanField | DateField | DatetimeField | SelectField | MediaField | ReferenceField | SlugField | CustomFieldField | RepeaterField;
 
@@ -1518,79 +1520,6 @@ export const getAdminListContentBySlug = async (space: string,
 
 
 
-export const getUpdateAdminListContentBySlugUrl = (space: string,
-    model: string,
-    slug: string,) => {
-
-
-
-
-  return `/admin/api/v1/${space}/lists/${model}/slugs/${slug}`
-}
-
-/**
- * As `updateAdminListContent`.
- * @summary Save a draft of a list content found by its slug
- */
-export const updateAdminListContentBySlug = async (space: string,
-    model: string,
-    slug: string,
-    updateDraft: UpdateDraft, options?: Parameters<typeof koyaFetch>[1]): Promise<AdminContent> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return koyaFetch<AdminContent>(getUpdateAdminListContentBySlugUrl(space,model,slug),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateDraft)
-  }
-);}
-
-
-
-export const getDeleteAdminListContentBySlugUrl = (space: string,
-    model: string,
-    slug: string,) => {
-
-
-
-
-  return `/admin/api/v1/${space}/lists/${model}/slugs/${slug}`
-}
-
-/**
- * As `deleteAdminListContent`.
- * @summary Delete a list content found by its slug
- */
-export const deleteAdminListContentBySlug = async (space: string,
-    model: string,
-    slug: string, options?: Parameters<typeof koyaFetch>[1]): Promise<DeletedResponse> => {
-
-  return koyaFetch<DeletedResponse>(getDeleteAdminListContentBySlugUrl(space,model,slug),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
 export const getPublishAdminListContentUrl = (space: string,
     model: string,
     id: string,) => {
@@ -1965,7 +1894,7 @@ export const getCreateDeliveryKeyUrl = (space: string,) => {
 }
 
 /**
- * The plaintext `key` appears in this response only; the server stores its SHA-256.
+ * The plaintext `key` appears in this response only and cannot be read back later.
  * @summary Create a delivery key
  */
 export const createDeliveryKey = async (space: string,

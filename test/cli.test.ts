@@ -16,8 +16,11 @@ const tightened = {
   op: "change_field_options",
   path: "tag.name",
   destructive: false,
-  description: "~ tag.name options tightened (required none -> true), 1 content does not fit",
-  misfits: [{ id: "t1", field: "name", version: "draft", message: "is required" }],
+  description: "~ tag.name options tightened (required none -> true), 2 contents do not fit",
+  misfits: [
+    { id: "t1", label: "Lisp", field: "name", version: "draft", message: "is required" },
+    { id: "t2", label: "t2", field: "name", version: "published", message: "is required" },
+  ],
 };
 const requests: Array<{ method: string; url: string; auth: string | undefined; body: string }> = [];
 
@@ -127,8 +130,9 @@ test("a missing management key is reported without a stack trace", async () => {
 test("plan lists the contents a tightened option would leave out of fit", async () => {
   const { code, stdout } = await run("plan", "--space", "fit");
   assert.equal(code, 0);
-  assert.match(stdout, /1 content does not fit/);
-  assert.match(stdout, /^ {4}t1 name \(draft\): is required$/m);
+  assert.match(stdout, /2 contents do not fit/);
+  assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m, "a misfit is named by its label and id");
+  assert.match(stdout, /^ {4}t2 name \(published\): is required$/m, "and by its id alone when its label is its id");
 });
 
 test("deploy is refused while contents do not fit, and force is not tried", async () => {
@@ -136,7 +140,7 @@ test("deploy is refused while contents do not fit, and force is not tried", asyn
   const { code, stdout } = await run("deploy", "--space", "fit");
   assert.equal(code, 1);
   assert.match(stdout, /do not fit/);
-  assert.match(stdout, /^ {4}t1 name \(draft\): is required$/m);
+  assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m);
   assert.deepEqual(
     requests.map((r) => r.url),
     ["/admin/api/v1/fit/schema"],
