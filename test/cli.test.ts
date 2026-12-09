@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { koyaVersion } from "../src/generated/koya-version.ts";
+
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const sdk = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
@@ -22,6 +24,7 @@ const tightened = {
     { id: "t2", label: "t2", field: "name", version: "published", message: "is required" },
   ],
 };
+let serverVersion = koyaVersion;
 const requests: Array<{ method: string; url: string; auth: string | undefined; body: string }> = [];
 
 const server = createServer(async (req, res) => {
@@ -32,6 +35,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(value));
   };
+  if (req.method === "GET" && req.url === "/admin/api/v1/me") {
+    return send(200, { space: "site", version: serverVersion });
+  }
   if (req.method === "POST" && req.url === "/admin/api/v1/site/schema/plan") {
     return send(200, { changes: [{ op: "add_model", path: "tag", destructive: false, description: "+ tag" }, destructive], destructive: true });
   }
@@ -223,6 +229,45 @@ test("a config is loaded as Node loads it, and one with ES syntax loaded as Comm
   assert.doesNotMatch(imported.stderr, /is loaded as CommonJS/, "nor is a file the config imports taken for the config");
 });
 
+test("a server older than the koya this SDK is made for, or of another major version, is warned of", async () => {
+  const [major, minor, patch] = koyaVersion.split(".").map(Number) as [number, number, number];
+  const older = minor > 0 ? `${major}.${minor - 1}.9` : `${major - 1}.99.0`;
+  const cases: Array<[string, boolean]> = [
+    [koyaVersion, false],
+    [`${major}.${minor}.${patch + 1}`, false],
+    [`${major}.${minor + 1}.0`, false],
+    [older, true],
+    [`${major + 1}.0.0`, true],
+  ];
+  try {
+    for (const [version, warned] of cases) {
+      serverVersion = version;
+      for (const args of [["plan"], ["deploy", "--force"], ["pull"], ["types", "--from", "server", "-o", "warned.gen.ts"]]) {
+        const { code, stderr } = await run(...args);
+        assert.equal(code, 0, `${args[0]} goes on against koya ${version}`);
+        assert.equal(
+          stderr,
+          warned ? `koya: warning: the server is koya ${version}, and this koya-ts-sdk is made for koya ${koyaVersion} and its later releases of the same major version\n` : "",
+          `${args[0]} against koya ${version}`,
+        );
+      }
+    }
+  } finally {
+    serverVersion = koyaVersion;
+  }
+});
+
+test("plan and deploy refuse a config without a schema before reaching the server", async () => {
+  await writeFile(join(dir, "schemaless.mjs"), `export default { space: "site" };\n`);
+  for (const command of ["plan", "deploy"]) {
+    requests.length = 0;
+    const { code, stderr } = await run(command, "--config", "schemaless.mjs");
+    assert.equal(code, 1);
+    assert.equal(stderr, "koya: The config has no schema to send\n");
+    assert.deepEqual(requests, [], `${command} sends nothing`);
+  }
+});
+
 test("a missing management key is reported without a stack trace", async () => {
   const saved = env.KOYA_MANAGEMENT_KEY;
   env.KOYA_MANAGEMENT_KEY = "";
@@ -248,6 +293,6 @@ test("deploy is refused while contents do not fit, and force is not tried", asyn
   assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m);
   assert.deepEqual(
     requests.map((r) => r.url),
-    ["/admin/api/v1/fit/schema"],
+    ["/admin/api/v1/me", "/admin/api/v1/fit/schema"],
   );
 });
