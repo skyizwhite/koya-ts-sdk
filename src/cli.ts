@@ -98,18 +98,12 @@ function serverUrl(config: Config): string {
   return url;
 }
 
-function release(version: string): [number, number, number] {
-  const [major = 0, minor = 0, patch = 0] = version.split(/[.+-]/).map(Number);
-  return [major, minor, patch];
-}
-
 async function connect(config: Config, space: string | undefined) {
   const client = admin(config, space);
   const { version } = await client.getMe();
-  const server = release(version);
-  const made = release(koyaVersion);
-  const older = server[0] < made[0] || (server[0] === made[0] && (server[1] < made[1] || (server[1] === made[1] && server[2] < made[2])));
-  if (older || server[0] !== made[0]) {
+  const [major, minor, patch] = version.split(".").map(Number) as [number, number, number];
+  const [madeMajor, madeMinor, madePatch] = koyaVersion.split(".").map(Number) as [number, number, number];
+  if (major !== madeMajor || minor < madeMinor || (minor === madeMinor && patch < madePatch)) {
     console.error(
       `koya: warning: the server is koya ${version}, and this koya-ts-sdk is made for koya ${koyaVersion} and its later releases of the same major version`,
     );
@@ -200,12 +194,15 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case "plan": {
-      const plan = await (await connect(config, values.space)).planSchema(configSchema(config));
+      const schema = configSchema(config);
+      const plan = await (await connect(config, values.space)).planSchema(schema);
       printChanges(plan.changes);
       return 0;
     }
-    case "deploy":
-      return deploy(await connect(config, values.space), configSchema(config), values.force);
+    case "deploy": {
+      const schema = configSchema(config);
+      return deploy(await connect(config, values.space), schema, values.force);
+    }
     case "pull": {
       const json = JSON.stringify(await (await connect(config, values.space)).getSchema(), null, 2) + "\n";
       if (values.out) await write(values.out, json);

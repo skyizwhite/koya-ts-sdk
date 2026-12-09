@@ -257,6 +257,17 @@ test("a server older than the koya this SDK is made for, or of another major ver
   }
 });
 
+test("plan and deploy refuse a config without a schema before reaching the server", async () => {
+  await writeFile(join(dir, "schemaless.mjs"), `export default { space: "site" };\n`);
+  for (const command of ["plan", "deploy"]) {
+    requests.length = 0;
+    const { code, stderr } = await run(command, "--config", "schemaless.mjs");
+    assert.equal(code, 1);
+    assert.equal(stderr, "koya: The config has no schema to send\n");
+    assert.deepEqual(requests, [], `${command} sends nothing`);
+  }
+});
+
 test("a missing management key is reported without a stack trace", async () => {
   const saved = env.KOYA_MANAGEMENT_KEY;
   env.KOYA_MANAGEMENT_KEY = "";
