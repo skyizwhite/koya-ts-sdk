@@ -194,6 +194,10 @@ The CLI reads `KOYA_URL`, `KOYA_SPACE` and `KOYA_MANAGEMENT_KEY`, over the
 config's `url` and `space`, and a `.env` in the current directory. The
 management key is only ever read from the environment.
 
+Each command that reaches the server first asks its version. A server older
+than the koya this koya-ts-sdk is made for, or of another major version, is
+warned of on stderr, and the command goes on.
+
 ## Developing
 
 Node comes from [mise](https://mise.jdx.dev), as `mise.toml` pins it: `mise install`,
@@ -201,7 +205,7 @@ then run commands where mise is activated, or prefix them with `mise exec --`.
 
 ```sh
 npm install
-npm run openapi:sync [-- ../koya/docs/openapi.yaml]   # default: koya's master on GitHub
+npm run openapi:sync [-- ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts; default: koya's master on GitHub
 npm run generate    # openapi/koya.yaml -> src/generated/koya.ts (orval)
 npm test
 npm run typecheck   # also checks the type-level tests in test/types.test.ts

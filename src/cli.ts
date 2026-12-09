@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { createAdminClient } from "./admin.ts";
 import type { Config } from "./config.ts";
 import type { Change, Schema } from "./generated/koya.ts";
+import { koyaVersion } from "./generated/koya-version.ts";
 import { KoyaError } from "./http.ts";
 import { generateTypes } from "./typegen.ts";
 
@@ -97,6 +98,25 @@ function serverUrl(config: Config): string {
   return url;
 }
 
+function release(version: string): [number, number, number] {
+  const [major = 0, minor = 0, patch = 0] = version.split(/[.+-]/).map(Number);
+  return [major, minor, patch];
+}
+
+async function connect(config: Config, space: string | undefined) {
+  const client = admin(config, space);
+  const { version } = await client.getMe();
+  const server = release(version);
+  const made = release(koyaVersion);
+  const older = server[0] < made[0] || (server[0] === made[0] && (server[1] < made[1] || (server[1] === made[1] && server[2] < made[2])));
+  if (older || server[0] !== made[0]) {
+    console.error(
+      `koya: warning: the server is koya ${version}, and this koya-ts-sdk is made for koya ${koyaVersion} and its later releases of the same major version`,
+    );
+  }
+  return client;
+}
+
 function admin(config: Config, space: string | undefined) {
   const baseUrl = serverUrl(config);
   return createAdminClient({
@@ -180,14 +200,14 @@ async function main(argv: string[]): Promise<number> {
 
   switch (command) {
     case "plan": {
-      const plan = await admin(config, values.space).planSchema(configSchema(config));
+      const plan = await (await connect(config, values.space)).planSchema(configSchema(config));
       printChanges(plan.changes);
       return 0;
     }
     case "deploy":
-      return deploy(admin(config, values.space), configSchema(config), values.force);
+      return deploy(await connect(config, values.space), configSchema(config), values.force);
     case "pull": {
-      const json = JSON.stringify(await admin(config, values.space).getSchema(), null, 2) + "\n";
+      const json = JSON.stringify(await (await connect(config, values.space)).getSchema(), null, 2) + "\n";
       if (values.out) await write(values.out, json);
       else process.stdout.write(json);
       return 0;
@@ -198,7 +218,7 @@ async function main(argv: string[]): Promise<number> {
         from === "config"
           ? configSchema(config)
           : from === "server"
-            ? await admin(config, values.space).getSchema()
+            ? await (await connect(config, values.space)).getSchema()
             : await readSchema(from);
       const out = values.out ?? resolve(dir, config.types?.out ?? "koya.gen.ts");
       await write(out, generateTypes(schema));

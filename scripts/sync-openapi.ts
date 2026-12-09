@@ -1,6 +1,7 @@
 // Copies koya's OpenAPI document into openapi/koya.yaml, which `npm run generate`
-// reads. The source is the first argument, a path or a URL; by default koya's
-// master branch on GitHub.
+// reads, and its koya version into src/generated/koya-version.ts, which the CLI
+// compares with the server's. The source is the first argument, a path or a URL;
+// by default koya's master branch on GitHub.
 import { readFile, writeFile } from "node:fs/promises";
 
 const DEFAULT = "https://raw.githubusercontent.com/skyizwhite/koya/master/docs/openapi.yaml";
@@ -16,6 +17,9 @@ if (/^https?:\/\//.test(source)) {
 }
 if (!/^openapi: 3\./m.test(text)) throw new Error(`${source} is not an OpenAPI 3 document`);
 
-await writeFile(new URL("../openapi/koya.yaml", import.meta.url), text);
 const version = /^\s+version: (\S+)/m.exec(text)?.[1];
-console.log(`openapi/koya.yaml <- ${source} (koya ${version ?? "?"})`);
+if (!version) throw new Error(`${source} names no koya version`);
+
+await writeFile(new URL("../openapi/koya.yaml", import.meta.url), text);
+await writeFile(new URL("../src/generated/koya-version.ts", import.meta.url), `export const koyaVersion = ${JSON.stringify(version)};\n`);
+console.log(`openapi/koya.yaml, src/generated/koya-version.ts <- ${source} (koya ${version})`);
