@@ -136,17 +136,53 @@ test("a file that cannot be read or written is reported without a stack trace", 
   assert.match(written.stderr, /^koya: EISDIR: .*taken\.gen\.ts'\n$/);
 });
 
-test("a server that cannot be reached is reported without a stack trace", async () => {
-  const closed = createServer();
-  await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
-  const url = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
-  await new Promise((done) => closed.close(done));
+async function runAt(url: string, ...args: string[]) {
   const saved = env.KOYA_URL;
   env.KOYA_URL = url;
-  const { code, stderr } = await run("pull");
-  env.KOYA_URL = saved;
-  assert.equal(code, 1);
-  assert.equal(stderr, `koya: Cannot reach ${url}: connect ECONNREFUSED ${url.slice("http://".length)}\n`);
+  try {
+    return await run(...args);
+  } finally {
+    env.KOYA_URL = saved;
+  }
+}
+
+async function closedPort(): Promise<number> {
+  const closed = createServer();
+  await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+  const { port } = closed.address() as AddressInfo;
+  await new Promise((done) => closed.close(done));
+  return port;
+}
+
+test("a server that does not answer is reported without a stack trace", async () => {
+  const port = await closedPort();
+  const refused = await runAt(`http://127.0.0.1:${port}`, "pull");
+  assert.equal(refused.code, 1);
+  assert.equal(refused.stderr, `koya: No answer from http://127.0.0.1:${port}: connect ECONNREFUSED 127.0.0.1:${port}\n`);
+
+  const named = await runAt(`http://localhost:${port}`, "pull");
+  assert.equal(named.code, 1);
+  assert.match(named.stderr, new RegExp(`^koya: No answer from http://localhost:${port}: connect ECONNREFUSED [^,]+:${port}(, connect ECONNREFUSED [^,]+:${port})*\\n$`), "each address a name has tried is named");
+
+  const cut = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "100" });
+    res.write('{"koyaSchema"');
+    setTimeout(() => res.socket?.destroy(), 20);
+  });
+  await new Promise<void>((done) => cut.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(cut.address() as AddressInfo).port}`;
+  const dropped = await runAt(url, "pull");
+  cut.close();
+  assert.equal(dropped.code, 1);
+  assert.match(dropped.stderr, new RegExp(`^koya: No answer from ${url}: .+\\n$`), "a connection lost in the answer's body too");
+});
+
+test("a server URL that is not http or https is reported as such", async () => {
+  for (const url of ["not a url", "localhost:8080"]) {
+    const { code, stderr } = await runAt(url, "pull");
+    assert.equal(code, 1);
+    assert.equal(stderr, `koya: The server URL is not an http or https URL: ${url}\n`);
+  }
 });
 
 test("a missing management key is reported without a stack trace", async () => {
