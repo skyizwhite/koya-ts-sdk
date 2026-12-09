@@ -62,9 +62,22 @@ function setting(value: string | undefined, env: string, what: string): string {
   return v;
 }
 
+function reaching(baseUrl: string): typeof fetch {
+  return async (input, init) => {
+    try {
+      return await fetch(input, init);
+    } catch (e) {
+      const cause = (e as Error).cause;
+      throw new UsageError(`Cannot reach ${baseUrl}: ${cause instanceof Error ? cause.message : (e as Error).message}`);
+    }
+  };
+}
+
 function admin(config: Config, space: string | undefined) {
+  const baseUrl = setting(config.url, "KOYA_URL", "The server URL");
   return createAdminClient({
-    baseUrl: setting(config.url, "KOYA_URL", "The server URL"),
+    baseUrl,
+    fetch: reaching(baseUrl),
     space: space ?? setting(config.space, "KOYA_SPACE", "The space"),
     managementKey: setting(undefined, "KOYA_MANAGEMENT_KEY", "The management key"),
   });

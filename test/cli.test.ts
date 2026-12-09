@@ -136,6 +136,19 @@ test("a file that cannot be read or written is reported without a stack trace", 
   assert.match(written.stderr, /^koya: EISDIR: .*taken\.gen\.ts'\n$/);
 });
 
+test("a server that cannot be reached is reported without a stack trace", async () => {
+  const closed = createServer();
+  await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
+  await new Promise((done) => closed.close(done));
+  const saved = env.KOYA_URL;
+  env.KOYA_URL = url;
+  const { code, stderr } = await run("pull");
+  env.KOYA_URL = saved;
+  assert.equal(code, 1);
+  assert.equal(stderr, `koya: Cannot reach ${url}: connect ECONNREFUSED ${url.slice("http://".length)}\n`);
+});
+
 test("a missing management key is reported without a stack trace", async () => {
   const saved = env.KOYA_MANAGEMENT_KEY;
   env.KOYA_MANAGEMENT_KEY = "";
