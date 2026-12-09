@@ -185,40 +185,37 @@ test("a server URL that is not http or https is reported as such", async () => {
   }
 });
 
-test("a config is loaded as an ES module whatever the package's type, and a CommonJS one is told how", async () => {
-  const config = `export default { schema: { koyaSchema: 1, models: [] } };\n`;
+test("a config is loaded as Node loads it, and one with ES syntax loaded as CommonJS is told how", async () => {
+  const esm = `export default { schema: { koyaSchema: 1, models: [] } };\n`;
   for (const type of ["module", "commonjs", undefined]) {
     const site = await mkdtemp(join(dir, "site-"));
     await writeFile(join(site, "package.json"), JSON.stringify({ name: "site", type }));
-    await writeFile(join(site, "koya.config.mts"), config);
-    assert.equal((await run("types", "--config", join(site, "koya.config.mts"), "-o", join(site, "a.gen.ts"))).code, 0, `koya.config.mts in a ${type} package`);
-    await writeFile(join(site, "koya.config.ts"), config);
-    const ts = await run("types", "--config", join(site, "koya.config.ts"), "-o", join(site, "b.gen.ts"));
-    if (type === "commonjs") {
-      assert.equal(ts.code, 1);
-      assert.equal(
-        ts.stderr,
-        `koya: koya.config.ts would be loaded as CommonJS: name it koya.config.mts, or set "type": "module" in ${join(site, "package.json")}\n`,
-      );
-    } else {
-      assert.equal(ts.code, 0, `koya.config.ts in a ${type ?? "typeless"} package`);
+    await writeFile(join(site, "koya.config.mts"), esm);
+    assert.equal((await run("types", "--config", join(site, "koya.config.mts"), "-o", join(site, "a.gen.ts"))).code, 0, `koya.config.mts in a ${type ?? "typeless"} package`);
+    for (const name of ["koya.config.ts", "koya.config.js"]) {
+      await writeFile(join(site, name), esm);
+      const loaded = await run("types", "--config", join(site, name), "-o", join(site, "b.gen.ts"));
+      if (type === "commonjs") {
+        assert.equal(loaded.code, 1);
+        const renamed = name.replace(/\.ts$/, ".mts").replace(/\.js$/, ".mjs");
+        assert.equal(
+          loaded.stderr.split("\n").at(-2),
+          `koya: ${name} is loaded as CommonJS: name it ${renamed}, or set "type": "module" in its package.json`,
+        );
+        assert.doesNotMatch(loaded.stderr, /^\s+at /m, "without a stack trace");
+      } else {
+        assert.equal(loaded.code, 0, `${name} in a ${type ?? "typeless"} package`);
+      }
     }
   }
-  const nested = await mkdtemp(join(dir, "site-"));
-  await writeFile(join(nested, "package.json"), JSON.stringify({ name: "site", type: "commonjs" }));
-  await mkdir(join(nested, "config"));
-  await writeFile(join(nested, "config", "koya.config.js"), config);
-  const js = await run("types", "--config", join(nested, "config", "koya.config.js"), "-o", join(nested, "c.gen.ts"));
-  assert.equal(js.code, 1);
-  assert.equal(
-    js.stderr,
-    `koya: koya.config.js would be loaded as CommonJS: name it koya.config.mjs, or set "type": "module" in ${join(nested, "package.json")}\n`,
-    "the nearest package.json above the config decides",
-  );
-  await writeFile(join(nested, "package.json"), "{bad");
-  const broken = await run("types", "--config", join(nested, "config", "koya.config.js"), "-o", join(nested, "c.gen.ts"));
+  const cjs = await mkdtemp(join(dir, "site-"));
+  await writeFile(join(cjs, "package.json"), JSON.stringify({ name: "site", type: "commonjs" }));
+  await writeFile(join(cjs, "koya.config.js"), `module.exports = { schema: { koyaSchema: 1, models: [] } };\n`);
+  assert.equal((await run("types", "--config", join(cjs, "koya.config.js"), "-o", join(cjs, "c.gen.ts"))).code, 0, "a config written as CommonJS still loads");
+  await writeFile(join(cjs, "broken.mts"), `export default {\n`);
+  const broken = await run("types", "--config", join(cjs, "broken.mts"), "-o", join(cjs, "d.gen.ts"));
   assert.equal(broken.code, 1);
-  assert.match(broken.stderr, new RegExp(`^koya: ${join(nested, "package.json").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is not JSON: .+\n$`));
+  assert.doesNotMatch(broken.stderr, /is loaded as CommonJS/, "a config's own syntax error is not taken for one");
 });
 
 test("a missing management key is reported without a stack trace", async () => {

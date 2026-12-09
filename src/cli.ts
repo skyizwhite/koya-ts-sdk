@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -34,36 +34,24 @@ const CONFIG_NAMES = ["koya.config.ts", "koya.config.mts", "koya.config.js", "ko
 
 class UsageError extends Error {}
 
-async function refuseCommonJs(file: string): Promise<void> {
-  const ext = extname(file);
-  if (ext !== ".ts" && ext !== ".js") return;
-  for (let dir = dirname(file); ; dir = dirname(dir)) {
-    const manifest = join(dir, "package.json");
-    if (existsSync(manifest)) {
-      const { type } = await readJson<{ type?: unknown }>(manifest);
-      if (type !== "commonjs") return;
-      const esm = basename(file, ext) + (ext === ".ts" ? ".mts" : ".mjs");
-      throw new UsageError(
-        `${basename(file)} would be loaded as CommonJS: name it ${esm}, or set "type": "module" in ${manifest}`,
-      );
-    }
-    if (dirname(dir) === dir) return;
-  }
-}
-
 async function loadConfig(path: string | undefined): Promise<{ config: Config; dir: string }> {
   const file = path ? resolve(path) : CONFIG_NAMES.map((n) => resolve(n)).find((f) => existsSync(f));
   if (!file) return { config: {}, dir: process.cwd() };
   if (!existsSync(file)) throw new UsageError(`No config file at ${file}`);
-  await refuseCommonJs(file);
-  const module = await import(pathToFileURL(file).href);
+  const module = await import(pathToFileURL(file).href).catch((e: unknown) => {
+    if (e instanceof SyntaxError && /Cannot use import statement outside a module|Unexpected token 'export'/.test(e.message)) {
+      const esm = basename(file, extname(file)) + (extname(file) === ".js" ? ".mjs" : ".mts");
+      throw new UsageError(`${basename(file)} is loaded as CommonJS: name it ${esm}, or set "type": "module" in its package.json`);
+    }
+    throw e;
+  });
   return { config: (module.default ?? {}) as Config, dir: dirname(file) };
 }
 
-async function readJson<T>(file: string): Promise<T> {
+async function readSchema(file: string): Promise<Schema> {
   const text = await readFile(file, "utf8");
   try {
-    return JSON.parse(text) as T;
+    return JSON.parse(text) as Schema;
   } catch (e) {
     throw new UsageError(`${file} is not JSON: ${(e as Error).message}`);
   }
@@ -207,7 +195,7 @@ async function main(argv: string[]): Promise<number> {
           ? configSchema(config)
           : from === "server"
             ? await admin(config, values.space).getSchema()
-            : await readJson<Schema>(from);
+            : await readSchema(from);
       const out = values.out ?? resolve(dir, config.types?.out ?? "koya.gen.ts");
       await write(out, generateTypes(schema));
       console.log(`Wrote ${out}`);
