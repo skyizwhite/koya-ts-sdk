@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -70,7 +70,6 @@ export default defineConfig({
 });
 `,
   );
-  await import("node:fs/promises").then((fs) => fs.mkdir(join(dir, "src")));
   env = { ...process.env, KOYA_URL: `http://127.0.0.1:${port}`, KOYA_MANAGEMENT_KEY: "koya_mgmt_t", KOYA_SPACE: "" };
 });
 
@@ -111,11 +110,30 @@ test("pull prints the deployed schema", async () => {
   assert.equal(JSON.parse(stdout).models[0].name, "tag");
 });
 
-test("types writes where the config says, from the config's schema or the server", async () => {
+test("pull writes to a file, making its directory", async () => {
+  assert.equal((await run("pull", "-o", "schema/koya.json")).code, 0);
+  assert.equal(JSON.parse(await readFile(join(dir, "schema/koya.json"), "utf8")).models[0].name, "tag");
+});
+
+test("types writes where the config says, making its directory, from the config's schema or the server", async () => {
   assert.equal((await run("types")).code, 0);
   assert.match(await readFile(join(dir, "src/koya.gen.ts"), "utf8"), /name: string;/);
   assert.equal((await run("types", "--from", "server", "-o", "server.gen.ts")).code, 0);
   assert.match(await readFile(join(dir, "server.gen.ts"), "utf8"), /name\?: string \| null;/);
+});
+
+test("a file that cannot be read or written is reported without a stack trace", async () => {
+  const read = await run("types", "--from", "missing.json", "-o", "missing.gen.ts");
+  assert.equal(read.code, 1);
+  assert.match(read.stderr, /^koya: ENOENT: .*missing\.json'\n$/);
+  await writeFile(join(dir, "broken.json"), "{bad");
+  const parsed = await run("types", "--from", "broken.json", "-o", "broken.gen.ts");
+  assert.equal(parsed.code, 1);
+  assert.match(parsed.stderr, /^koya: broken\.json is not JSON: .+\n$/);
+  await mkdir(join(dir, "taken.gen.ts"));
+  const written = await run("types", "-o", "taken.gen.ts");
+  assert.equal(written.code, 1);
+  assert.match(written.stderr, /^koya: EISDIR: .*taken\.gen\.ts'\n$/);
 });
 
 test("a missing management key is reported without a stack trace", async () => {
