@@ -62,9 +62,36 @@ function setting(value: string | undefined, env: string, what: string): string {
   return v;
 }
 
+function reason(e: unknown): string {
+  const cause = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+  if (cause instanceof AggregateError && cause.errors.length > 0) return cause.errors.map(reason).join(", ");
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+function reaching(baseUrl: string): typeof fetch {
+  return async (input, init) => {
+    try {
+      const response = await fetch(input, init);
+      const body = response.body && (await response.arrayBuffer());
+      return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+    } catch (e) {
+      throw new UsageError(`No answer from ${baseUrl}: ${reason(e)}`);
+    }
+  };
+}
+
+function serverUrl(config: Config): string {
+  const url = setting(config.url, "KOYA_URL", "The server URL");
+  const protocol = URL.canParse(url) && new URL(url).protocol;
+  if (protocol !== "http:" && protocol !== "https:") throw new UsageError(`The server URL is not an http or https URL: ${url}`);
+  return url;
+}
+
 function admin(config: Config, space: string | undefined) {
+  const baseUrl = serverUrl(config);
   return createAdminClient({
-    baseUrl: setting(config.url, "KOYA_URL", "The server URL"),
+    baseUrl,
+    fetch: reaching(baseUrl),
     space: space ?? setting(config.space, "KOYA_SPACE", "The space"),
     managementKey: setting(undefined, "KOYA_MANAGEMENT_KEY", "The management key"),
   });
