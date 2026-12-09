@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
@@ -40,6 +40,11 @@ async function loadConfig(path: string | undefined): Promise<{ config: Config; d
   if (!existsSync(file)) throw new UsageError(`No config file at ${file}`);
   const module = await import(pathToFileURL(file).href);
   return { config: (module.default ?? {}) as Config, dir: dirname(file) };
+}
+
+async function write(file: string, text: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, text);
 }
 
 function setting(value: string | undefined, env: string, what: string): string {
@@ -137,7 +142,7 @@ async function main(argv: string[]): Promise<number> {
       return deploy(admin(config, values.space), configSchema(config), values.force);
     case "pull": {
       const json = JSON.stringify(await admin(config, values.space).getSchema(), null, 2) + "\n";
-      if (values.out) await writeFile(values.out, json);
+      if (values.out) await write(values.out, json);
       else process.stdout.write(json);
       return 0;
     }
@@ -150,7 +155,7 @@ async function main(argv: string[]): Promise<number> {
             ? await admin(config, values.space).getSchema()
             : (JSON.parse(await readFile(from, "utf8")) as Schema);
       const out = values.out ?? resolve(dir, config.types?.out ?? "koya.gen.ts");
-      await writeFile(out, generateTypes(schema));
+      await write(out, generateTypes(schema));
       console.log(`Wrote ${out}`);
       return 0;
     }
@@ -165,7 +170,11 @@ main(process.argv.slice(2)).then(
     if (e instanceof KoyaError) {
       console.error(`koya: ${e.status} ${e.code}: ${e.message}`);
       if (e.code === "validation_failed" || e.code === "invalid_schema") console.error(JSON.stringify(e.details ?? [], null, 2));
-    } else if (e instanceof UsageError || (e instanceof Error && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS"))) {
+    } else if (
+      e instanceof UsageError ||
+      (e instanceof Error && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) ||
+      (e instanceof Error && "syscall" in e)
+    ) {
       console.error(`koya: ${e.message}`);
     } else {
       console.error(e);
