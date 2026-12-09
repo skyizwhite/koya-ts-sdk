@@ -186,7 +186,7 @@ test("a server URL that is not http or https is reported as such", async () => {
 });
 
 test("a config is loaded as Node loads it, and one with ES syntax loaded as CommonJS is told how", async () => {
-  const esm = `export default { schema: { koyaSchema: 1, models: [] } };\n`;
+  const esm = `import { defineConfig } from ${JSON.stringify(sdk)};\nexport default defineConfig({ schema: { koyaSchema: 1, models: [] } });\n`;
   for (const type of ["module", "commonjs", undefined]) {
     const site = await mkdtemp(join(dir, "site-"));
     await writeFile(join(site, "package.json"), JSON.stringify({ name: "site", type }));
@@ -216,6 +216,11 @@ test("a config is loaded as Node loads it, and one with ES syntax loaded as Comm
   const broken = await run("types", "--config", join(cjs, "broken.mts"), "-o", join(cjs, "d.gen.ts"));
   assert.equal(broken.code, 1);
   assert.doesNotMatch(broken.stderr, /is loaded as CommonJS/, "a config's own syntax error is not taken for one");
+  await writeFile(join(cjs, "models.ts"), `export default [];\n`);
+  await writeFile(join(cjs, "importing.mts"), `import models from "./models.ts";\nexport default { schema: { koyaSchema: 1, models } };\n`);
+  const imported = await run("types", "--config", join(cjs, "importing.mts"), "-o", join(cjs, "e.gen.ts"));
+  assert.equal(imported.code, 1);
+  assert.doesNotMatch(imported.stderr, /is loaded as CommonJS/, "nor is a file the config imports taken for the config");
 });
 
 test("a missing management key is reported without a stack trace", async () => {
