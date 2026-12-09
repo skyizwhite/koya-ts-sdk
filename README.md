@@ -153,7 +153,7 @@ export default defineConfig({
 ```
 
 The document is the one koya's
-[SCHEMA.md](https://github.com/skyizwhite/koya/blob/master/docs/SCHEMA.md)
+[schema.md](https://github.com/skyizwhite/koya/blob/master/docs/schema.md)
 specifies, typed field by field. The space itself is made in koya's admin UI.
 
 A custom field is a set of fields defined once in `customFields`: a `custom`
