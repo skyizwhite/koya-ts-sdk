@@ -185,6 +185,42 @@ test("a server URL that is not http or https is reported as such", async () => {
   }
 });
 
+test("a config is loaded as an ES module whatever the package's type, and a CommonJS one is told how", async () => {
+  const config = `export default { schema: { koyaSchema: 1, models: [] } };\n`;
+  for (const type of ["module", "commonjs", undefined]) {
+    const site = await mkdtemp(join(dir, "site-"));
+    await writeFile(join(site, "package.json"), JSON.stringify({ name: "site", type }));
+    await writeFile(join(site, "koya.config.mts"), config);
+    assert.equal((await run("types", "--config", join(site, "koya.config.mts"), "-o", join(site, "a.gen.ts"))).code, 0, `koya.config.mts in a ${type} package`);
+    await writeFile(join(site, "koya.config.ts"), config);
+    const ts = await run("types", "--config", join(site, "koya.config.ts"), "-o", join(site, "b.gen.ts"));
+    if (type === "commonjs") {
+      assert.equal(ts.code, 1);
+      assert.equal(
+        ts.stderr,
+        `koya: koya.config.ts would be loaded as CommonJS: name it koya.config.mts, or set "type": "module" in ${join(site, "package.json")}\n`,
+      );
+    } else {
+      assert.equal(ts.code, 0, `koya.config.ts in a ${type ?? "typeless"} package`);
+    }
+  }
+  const nested = await mkdtemp(join(dir, "site-"));
+  await writeFile(join(nested, "package.json"), JSON.stringify({ name: "site", type: "commonjs" }));
+  await mkdir(join(nested, "config"));
+  await writeFile(join(nested, "config", "koya.config.js"), config);
+  const js = await run("types", "--config", join(nested, "config", "koya.config.js"), "-o", join(nested, "c.gen.ts"));
+  assert.equal(js.code, 1);
+  assert.equal(
+    js.stderr,
+    `koya: koya.config.js would be loaded as CommonJS: name it koya.config.mjs, or set "type": "module" in ${join(nested, "package.json")}\n`,
+    "the nearest package.json above the config decides",
+  );
+  await writeFile(join(nested, "package.json"), "{bad");
+  const broken = await run("types", "--config", join(nested, "config", "koya.config.js"), "-o", join(nested, "c.gen.ts"));
+  assert.equal(broken.code, 1);
+  assert.match(broken.stderr, new RegExp(`^koya: ${join(nested, "package.json").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} is not JSON: .+\n$`));
+});
+
 test("a missing management key is reported without a stack trace", async () => {
   const saved = env.KOYA_MANAGEMENT_KEY;
   env.KOYA_MANAGEMENT_KEY = "";

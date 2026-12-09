@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -34,18 +34,36 @@ const CONFIG_NAMES = ["koya.config.ts", "koya.config.mts", "koya.config.js", "ko
 
 class UsageError extends Error {}
 
+async function refuseCommonJs(file: string): Promise<void> {
+  const ext = extname(file);
+  if (ext !== ".ts" && ext !== ".js") return;
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) {
+      const { type } = await readJson<{ type?: unknown }>(manifest);
+      if (type !== "commonjs") return;
+      const esm = basename(file, ext) + (ext === ".ts" ? ".mts" : ".mjs");
+      throw new UsageError(
+        `${basename(file)} would be loaded as CommonJS: name it ${esm}, or set "type": "module" in ${manifest}`,
+      );
+    }
+    if (dirname(dir) === dir) return;
+  }
+}
+
 async function loadConfig(path: string | undefined): Promise<{ config: Config; dir: string }> {
   const file = path ? resolve(path) : CONFIG_NAMES.map((n) => resolve(n)).find((f) => existsSync(f));
   if (!file) return { config: {}, dir: process.cwd() };
   if (!existsSync(file)) throw new UsageError(`No config file at ${file}`);
+  await refuseCommonJs(file);
   const module = await import(pathToFileURL(file).href);
   return { config: (module.default ?? {}) as Config, dir: dirname(file) };
 }
 
-async function readSchema(file: string): Promise<Schema> {
+async function readJson<T>(file: string): Promise<T> {
   const text = await readFile(file, "utf8");
   try {
-    return JSON.parse(text) as Schema;
+    return JSON.parse(text) as T;
   } catch (e) {
     throw new UsageError(`${file} is not JSON: ${(e as Error).message}`);
   }
@@ -189,7 +207,7 @@ async function main(argv: string[]): Promise<number> {
           ? configSchema(config)
           : from === "server"
             ? await admin(config, values.space).getSchema()
-            : await readSchema(from);
+            : await readJson<Schema>(from);
       const out = values.out ?? resolve(dir, config.types?.out ?? "koya.gen.ts");
       await write(out, generateTypes(schema));
       console.log(`Wrote ${out}`);

@@ -156,6 +156,9 @@ The document is the one koya's
 [schema.md](https://github.com/skyizwhite/koya/blob/master/docs/schema.md)
 specifies, typed field by field. The space itself is made in koya's admin UI.
 
+The config is an ES module: in a project whose `package.json` does not say
+`"type": "module"`, name it `koya.config.mts`.
+
 A custom field is a set of fields defined once in `customFields`: a `custom`
 field holds one of them as an object, and a `repeater` holds any number of rows,
 each naming its custom field in `fieldId`. A `media` field with `many` holds
