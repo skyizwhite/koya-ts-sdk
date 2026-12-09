@@ -126,6 +126,10 @@ test("a file that cannot be read or written is reported without a stack trace", 
   const read = await run("types", "--from", "missing.json", "-o", "missing.gen.ts");
   assert.equal(read.code, 1);
   assert.match(read.stderr, /^koya: ENOENT: .*missing\.json'\n$/);
+  await writeFile(join(dir, "broken.json"), "{bad");
+  const parsed = await run("types", "--from", "broken.json", "-o", "broken.gen.ts");
+  assert.equal(parsed.code, 1);
+  assert.match(parsed.stderr, /^koya: broken\.json is not JSON: .+\n$/);
   await mkdir(join(dir, "taken.gen.ts"));
   const written = await run("types", "-o", "taken.gen.ts");
   assert.equal(written.code, 1);

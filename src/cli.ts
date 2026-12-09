@@ -42,6 +42,15 @@ async function loadConfig(path: string | undefined): Promise<{ config: Config; d
   return { config: (module.default ?? {}) as Config, dir: dirname(file) };
 }
 
+async function readSchema(file: string): Promise<Schema> {
+  const text = await readFile(file, "utf8");
+  try {
+    return JSON.parse(text) as Schema;
+  } catch (e) {
+    throw new UsageError(`${file} is not JSON: ${(e as Error).message}`);
+  }
+}
+
 async function write(file: string, text: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, text);
@@ -153,7 +162,7 @@ async function main(argv: string[]): Promise<number> {
           ? configSchema(config)
           : from === "server"
             ? await admin(config, values.space).getSchema()
-            : (JSON.parse(await readFile(from, "utf8")) as Schema);
+            : await readSchema(from);
       const out = values.out ?? resolve(dir, config.types?.out ?? "koya.gen.ts");
       await write(out, generateTypes(schema));
       console.log(`Wrote ${out}`);
