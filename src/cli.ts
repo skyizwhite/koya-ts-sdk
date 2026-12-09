@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -38,7 +38,17 @@ async function loadConfig(path: string | undefined): Promise<{ config: Config; d
   const file = path ? resolve(path) : CONFIG_NAMES.map((n) => resolve(n)).find((f) => existsSync(f));
   if (!file) return { config: {}, dir: process.cwd() };
   if (!existsSync(file)) throw new UsageError(`No config file at ${file}`);
-  const module = await import(pathToFileURL(file).href);
+  const module = await import(pathToFileURL(file).href).catch((e: unknown) => {
+    if (
+      e instanceof SyntaxError &&
+      /Cannot use import statement outside a module|Unexpected token 'export'/.test(e.message) &&
+      e.stack?.startsWith(`${realpathSync(file)}:`)
+    ) {
+      const esm = basename(file, extname(file)) + ([".js", ".cjs"].includes(extname(file)) ? ".mjs" : ".mts");
+      throw new UsageError(`${basename(file)} is loaded as CommonJS: name it ${esm}, or set "type": "module" in its package.json`);
+    }
+    throw e;
+  });
   return { config: (module.default ?? {}) as Config, dir: dirname(file) };
 }
 
