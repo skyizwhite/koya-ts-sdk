@@ -19,6 +19,7 @@ export interface ClientOptions {
   space: string;
   /** Made on the space's Keys page. Safe to ship to a browser: it only reads what is published. */
   deliveryKey: string;
+  /** Used for every request instead of the global `fetch`: to add headers, a timeout or a cache, or in tests. */
   fetch?: typeof globalThis.fetch;
 }
 

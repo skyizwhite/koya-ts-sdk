@@ -44,6 +44,7 @@ export interface AdminClientOptions {
   space: string;
   /** Made on the space's Keys page. It can change everything in the space: keep it on a server. */
   managementKey: string;
+  /** Used for every request instead of the global `fetch`: to add headers, a timeout or a cache, or in tests. */
   fetch?: typeof globalThis.fetch;
 }
 
@@ -81,6 +82,7 @@ export interface CreateOptions {
 }
 
 export interface AdminListQuery {
+  /** At most 100: a larger one is taken as 100. Default 10. */
   limit?: number;
   offset?: number;
   orders?: string | readonly string[];
@@ -97,6 +99,14 @@ export interface PublishOptions<Data> {
   data?: Data;
   /** The publish date (ISO 8601) instead of the first one's; `revisedAt` is set to now either way. */
   publishedAt?: string;
+}
+
+export interface MediaQuery {
+  /** Matches file names. */
+  q?: string;
+  /** At most 100: a larger one is taken as 100. Default 10. */
+  limit?: number;
+  offset?: number;
 }
 
 export interface DeployOptions {
@@ -212,7 +222,10 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       checkSegments({ model });
       return publishAdminObject(space, model, options as PublishContent, init) as Promise<any>;
     },
-    /** Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published` when it is not published. */
+    /**
+     * Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published`
+     * when it is not published, and `409 in_use` while another content refers to it.
+     */
     async unpublishObject<K extends ObjectModels<M>>(model: K): Content<K> {
       checkSegments({ model });
       return unpublishAdminObject(space, model, init) as Promise<any>;
@@ -237,13 +250,18 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       return deleteDeliveryKey(space, id, init);
     },
 
-    /** Newest first; `q` matches file names. */
-    listMedia: (query: { q?: string; limit?: number; offset?: number } = {}) => listMedia(space, query, init),
+    /** A page of the space's media, newest first. */
+    listMedia: (query: MediaQuery = {}) => listMedia(space, query, init),
     getMedia: async (id: string) => {
       checkSegments({ id });
       return getMedia(space, id, init);
     },
-    /** PNG, JPEG, GIF or WebP, up to 20 MB each. In Node, `fs.openAsBlob(path)` gives a Blob. */
+    /**
+     * Stores one file or several, in order, with `alt` given to all of them. PNG, JPEG, GIF or
+     * WebP, up to 20 MB each and 20 MB together; more is refused with `413 too_large`. A Blob is
+     * stored as `blob`: give a `File` for its name, in Node
+     * `new File([await fs.openAsBlob(path)], "cover.png")`.
+     */
     uploadMedia: async (files: Blob | readonly Blob[], { alt }: { alt?: string } = {}) =>
       (await uploadMedia(space, { file: Array.isArray(files) ? [...files] : [files as Blob], ...(alt ? { alt } : {}) }, init)).media,
     updateMedia: async (id: string, { alt }: { alt: string }) => {
