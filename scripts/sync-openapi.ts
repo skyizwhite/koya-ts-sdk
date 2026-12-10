@@ -1,17 +1,32 @@
 // Copies koya's OpenAPI document into openapi/koya.yaml, which `npm run generate`
 // reads, and its koya version into src/generated/koya-version.ts, which the CLI
-// compares with the server's. The source is the first argument, a path or a URL;
-// by default koya's master branch on GitHub.
+// compares with the server's. The source is the first argument: a koya release
+// (`0.27.2` or `v0.27.2`), whose tag is read on GitHub, or a path or a URL; by
+// default koya's latest release. A release's document names that release's version.
 import { readFile, writeFile } from "node:fs/promises";
 
-const DEFAULT = "https://raw.githubusercontent.com/skyizwhite/koya/master/docs/openapi.yaml";
-const source = process.argv[2] ?? DEFAULT;
+const REPO = "skyizwhite/koya";
+
+async function get(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response;
+}
+
+async function latestRelease(): Promise<string> {
+  const response = await get(`https://api.github.com/repos/${REPO}/releases/latest`);
+  const { tag_name } = (await response.json()) as { tag_name: string };
+  return tag_name;
+}
+
+const arg = process.argv[2];
+const release = arg === undefined ? await latestRelease() : /^v?\d+\.\d+\.\d+$/.test(arg) ? arg : undefined;
+const tag = release && (release.startsWith("v") ? release : `v${release}`);
+const source = tag ? `https://raw.githubusercontent.com/${REPO}/${tag}/docs/openapi.yaml` : arg!;
 
 let text: string;
 if (/^https?:\/\//.test(source)) {
-  const response = await fetch(source);
-  if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
-  text = await response.text();
+  text = await (await get(source)).text();
 } else {
   text = await readFile(source, "utf8");
 }
@@ -19,6 +34,7 @@ if (!/^openapi: 3\./m.test(text)) throw new Error(`${source} is not an OpenAPI 3
 
 const version = /^\s+version: (\S+)/m.exec(text)?.[1];
 if (!version) throw new Error(`${source} names no koya version`);
+if (tag && `v${version}` !== tag) throw new Error(`${source} names koya ${version}, not ${tag}`);
 
 await writeFile(new URL("../openapi/koya.yaml", import.meta.url), text);
 await writeFile(new URL("../src/generated/koya-version.ts", import.meta.url), `export const koyaVersion = ${JSON.stringify(version)};\n`);
