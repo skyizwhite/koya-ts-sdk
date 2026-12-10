@@ -61,8 +61,13 @@ the server answers `400 bad_query`. The type of `include` allows three levels.
 
 `fields` narrows the result type too: `fields: ["title"]` gives `{ title }`
 with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
-`revisedAt`), which are always delivered. Errors are thrown as `KoyaError` with the server's `status`,
-`code`, `message` and `details`.
+`revisedAt`), which are always delivered.
+
+Errors are thrown as `KoyaError` with the server's `status`, `code`, `message`
+and `details`. Two codes are the SDK's own: `http_error`, for an error answer
+that is not koya's JSON (from a proxy in front of it, say), and `not_json`,
+for a 2xx answer that is not JSON, which koya never gives: its `status` is the
+2xx one, and the server is most likely not koya.
 
 Both clients check what goes into a URL path. A model, id or slug that koya
 never makes (one outside its pattern in the OpenAPI document, such as `Hello`
@@ -227,7 +232,8 @@ npm run build
 `src/generated/` is generated from koya's OpenAPI document and checked in; the
 hand-written layer over it is `client.ts`, `admin.ts`, `models.ts`, `typegen.ts`
 and `cli.ts`. Every generated call goes through `koyaFetch` in `http.ts`, which
-adds the key the path needs and turns error answers into `KoyaError`.
+adds the key the path needs and turns error answers, and answers that are not
+JSON, into `KoyaError`.
 
 ## Releasing
 

@@ -34,6 +34,8 @@ if (!/^openapi: 3\./m.test(text)) throw new Error(`${source} is not an OpenAPI 3
 
 const version = /^\s+version: (\S+)/m.exec(text)?.[1];
 if (!version) throw new Error(`${source} names no koya version`);
+// the CLI compares the server's version with it, part by part
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${source} names koya ${version}, which is not a release version (x.y.z)`);
 if (tag && `v${version}` !== tag) throw new Error(`${source} names koya ${version}, not ${tag}`);
 
 await writeFile(new URL("../openapi/koya.yaml", import.meta.url), text);

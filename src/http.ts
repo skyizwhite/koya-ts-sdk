@@ -12,14 +12,17 @@ export interface Transport {
 // clients always pass it
 export type KoyaRequestInit = RequestInit & { transport?: Transport };
 
-/** A non-2xx answer from the server, carrying its `{"error": {...}}` body. */
+/**
+ * A non-2xx answer from the server, carrying its `{"error": {...}}` body; or,
+ * with code `not_json`, a 2xx answer that is not JSON, which koya never gives.
+ */
 export class KoyaError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: ValidationProblem[] | Change[] | undefined;
 
-  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[]) {
-    super(message);
+  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[], options?: ErrorOptions) {
+    super(message, options);
     this.name = "KoyaError";
     this.status = status;
     this.code = code;
@@ -54,7 +57,19 @@ export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise
   const fetch = transport.fetch ?? globalThis.fetch;
   const response = await fetch(transport.baseUrl.replace(/\/+$/, "") + path, { ...request, headers });
   const text = await response.text();
-  const json = response.headers.get("content-type")?.includes("application/json") && text ? JSON.parse(text) : undefined;
+  const type = response.headers.get("content-type") ?? "";
+  const isJson = /^application\/json\s*(;|$)/i.test(type);
+  let json: unknown;
+  let parsed = false;
+  let parseError: unknown;
+  if (isJson && text) {
+    try {
+      json = JSON.parse(text);
+      parsed = true;
+    } catch (e) {
+      parseError = e;
+    }
+  }
 
   if (!response.ok) {
     if (isApiError(json)) {
@@ -62,7 +77,13 @@ export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise
     }
     throw new KoyaError(response.status, "http_error", `HTTP ${response.status}`);
   }
-  return (json ?? text) as T;
+  // every answer koya gives is JSON: anything else is from something that is not koya
+  if (!parsed) {
+    const what = !isJson ? `it is ${type || "of no content type"}` : text ? "it does not parse" : "it is empty";
+    const message = `The answer to ${path.split("?")[0]} is not JSON: ${what}`;
+    throw new KoyaError(response.status, "not_json", message, undefined, parseError === undefined ? undefined : { cause: parseError });
+  }
+  return json as T;
 }
 
 // The path parameters' patterns in koya's OpenAPI document (test/paths.test.ts

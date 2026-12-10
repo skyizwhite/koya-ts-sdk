@@ -98,12 +98,42 @@ function serverUrl(config: Config): string {
   return url;
 }
 
+interface Version {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: boolean;
+}
+
+function parseVersion(text: string): Version | undefined {
+  const match = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.exec(text);
+  if (!match) return undefined;
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), prerelease: match[4] !== undefined };
+}
+
+// a prerelease comes before its release; two prereleases of one release are not told apart
+function compareVersions(a: Version, b: Version): number {
+  return a.major - b.major || a.minor - b.minor || a.patch - b.patch || Number(!a.prerelease) - Number(!b.prerelease);
+}
+
 async function connect(config: Config, space: string | undefined) {
   const client = admin(config, space);
-  const { version } = await client.getMe();
-  const [major, minor, patch] = version.split(".").map(Number) as [number, number, number];
-  const [madeMajor, madeMinor, madePatch] = koyaVersion.split(".").map(Number) as [number, number, number];
-  if (major !== madeMajor || minor < madeMinor || (minor === madeMinor && patch < madePatch)) {
+  const url = serverUrl(config);
+  const notKoya = () => new UsageError(`${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`);
+  // koya answers this route with JSON, an error included: an error that is not
+  // koya's is from another server, or from a proxy in front of koya
+  const me: unknown = await client.getMe().catch((e: unknown) => {
+    if (e instanceof KoyaError && e.code === "not_json") throw notKoya();
+    if (e instanceof KoyaError && e.code === "http_error") {
+      throw new UsageError(`${url} answered /admin/api/v1/me with HTTP ${e.status}, not as koya does: it is not a koya server, or what is in front of it failed`);
+    }
+    throw e;
+  });
+  const version = typeof me === "object" && me !== null ? (me as { version?: unknown }).version : undefined;
+  const server = typeof version === "string" ? parseVersion(version) : undefined;
+  if (!server) throw notKoya();
+  const made = parseVersion(koyaVersion)!;
+  if (server.major !== made.major || compareVersions(server, made) < 0) {
     console.error(
       `koya: warning: the server is koya ${version}, and this koya-ts-sdk is made for koya ${koyaVersion} and its later releases of the same major version`,
     );
@@ -234,7 +264,9 @@ main(process.argv.slice(2)).then(
   (e: unknown) => {
     if (e instanceof KoyaError) {
       console.error(`koya: ${e.status} ${e.code}: ${e.message}`);
-      if (e.code === "validation_failed" || e.code === "invalid_schema") console.error(JSON.stringify(e.details ?? [], null, 2));
+      if ((e.code === "validation_failed" || e.code === "invalid_schema") && e.details?.length) {
+        console.error(JSON.stringify(e.details, null, 2));
+      }
     } else if (
       e instanceof UsageError ||
       (e instanceof Error && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) ||
