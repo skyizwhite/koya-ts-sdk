@@ -10,6 +10,7 @@ const read = async (path: string) => JSON.parse(await readFile(new URL(`../${pat
 
 test("a top-level `types` names the declarations `exports` does, for resolvers that read no `exports`", async () => {
   const pkg = await read("package.json");
+  assert.match(pkg.types, /^\.\/dist\/.+\.d\.ts$/);
   assert.equal(pkg.types, pkg.exports["."].types);
 });
 
