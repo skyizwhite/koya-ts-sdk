@@ -14,7 +14,9 @@ test("the types are found without `exports`, as moduleResolution node finds them
 test("the build writes no source map: the sources it would point at are not published", () => {
   // the options as tsc resolves them, the config it extends included
   const tsc = fileURLToPath(new URL("../node_modules/typescript/bin/tsc", import.meta.url));
-  const config = JSON.parse(execFileSync(process.execPath, [tsc, "--showConfig", "-p", "tsconfig.build.json"], { encoding: "utf8" }));
+  const config = JSON.parse(execFileSync(process.execPath, [tsc, "--showConfig", "-p", fileURLToPath(new URL("../tsconfig.build.json", import.meta.url))], {
+      encoding: "utf8",
+    }));
   for (const option of ["sourceMap", "inlineSourceMap", "declarationMap"]) {
     assert.notEqual(config.compilerOptions[option], true, option);
   }
