@@ -58,13 +58,13 @@ export interface TagFields {
 
 /** `site-settings` as stored: media and references are ids. */
 export interface SiteSettingsData {
-  maintenance: boolean;
+  maintenance?: boolean | null;
   postsPerPage?: number | null;
 }
 
 /** `site-settings` as delivered, without the system fields. */
 export interface SiteSettingsFields {
-  maintenance: boolean;
+  maintenance?: boolean;
   postsPerPage?: number | null;
 }
 

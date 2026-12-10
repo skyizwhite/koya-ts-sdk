@@ -38,7 +38,8 @@ async function calls() {
   // fields narrows the content's own fields; the system fields are always there
   expect<Equal<keyof (typeof page.contents)[number], "id" | "createdAt" | "updatedAt" | "publishedAt" | "revisedAt" | "title">>();
   const settings = await client.getObject("site-settings");
-  expect<Equal<typeof settings.maintenance, boolean>>();
+  // a boolean is left out of the answer when it was never given, required or not; absent is false
+  expect<Equal<typeof settings.maintenance, boolean | undefined>>();
   // @ts-expect-error an object model is not listed
   client.getList("site-settings");
   // @ts-expect-error only reference fields can be included
@@ -50,6 +51,16 @@ async function calls() {
   client.getList("blog", { include: ["meta"] });
   // @ts-expect-error nor a repeater
   client.getList("blog", { include: ["blocks"] });
+  // the server embeds three levels at most
+  client.getList("author", { include: ["mentor.mentor.mentor"] });
+  // @ts-expect-error a fourth is 400 bad_query
+  client.getList("author", { include: ["mentor.mentor.mentor.mentor"] });
+  client.getList("blog", { include: ["meta.author.mentor.mentor"] });
+  // @ts-expect-error a custom field is not a level of its own, so this is a fourth
+  client.getList("blog", { include: ["meta.author.mentor.mentor.mentor"] });
+  client.getList("blog", { include: ["blocks.by.mentor.mentor"] });
+  // @ts-expect-error nor is a repeater
+  client.getList("blog", { include: ["blocks.by.mentor.mentor.mentor"] });
   // @ts-expect-error a list model is not an object
   client.getObject("blog");
   const bySlug = await client.getListContentBySlug("blog", "hello-world", { fields: ["title"] });
@@ -64,6 +75,7 @@ async function adminCalls() {
   const settings = await admin.getObject("site-settings");
   expect<Equal<typeof settings.published, M["site-settings"]["data"] | null>>();
   await admin.updateObject("site-settings", { maintenance: true });
+  expect<Equal<M["site-settings"]["data"]["maintenance"], boolean | null | undefined>>();
   // @ts-expect-error a list model's contents are reached through their ids
   admin.getObject("blog");
   // @ts-expect-error an object model's content is reached through the model
