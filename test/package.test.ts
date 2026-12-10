@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const read = async (path: string) => JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), "utf8"));
 
-test("the types are found without `exports`, as moduleResolution node finds them", async () => {
+test("a top-level `types` names the declarations `exports` does, for resolvers that read no `exports`", async () => {
   const pkg = await read("package.json");
   assert.equal(pkg.types, pkg.exports["."].types);
 });
@@ -36,9 +36,9 @@ test("the declarations need no lib newer than es2020", async () => {
   const out = await mkdtemp(join(tmpdir(), "koya-dts-"));
   const tsc = fileURLToPath(new URL("../node_modules/typescript/bin/tsc", import.meta.url));
   const build = fileURLToPath(new URL("../tsconfig.build.json", import.meta.url));
-  execFileSync(process.execPath, [tsc, "-p", build, "--emitDeclarationOnly", "--outDir", out]);
   const check = ["--noEmit", "--strict", "--lib", "es2020,dom", "--types", "", "--module", "nodenext", "--skipLibCheck", "false"];
   try {
+    execFileSync(process.execPath, [tsc, "-p", build, "--emitDeclarationOnly", "--outDir", out], { encoding: "utf8" });
     execFileSync(process.execPath, [tsc, "--ignoreConfig", ...check, join(out, "index.d.ts")], { encoding: "utf8" });
   } catch (e) {
     assert.fail((e as { stdout?: string }).stdout || String(e));
