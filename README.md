@@ -10,9 +10,8 @@ self-hosted headless CMS:
 
 ESM, nothing at runtime but `fetch`: Node 22.18+, Deno, Bun, edge runtimes.
 
-Each release is made for one koya release and works with it and every later
-koya 1.x. A koya release whose site needs a newer koya-ts-sdk says so in its
-notes.
+It works with koya 1.0.0 and every later koya 1.x. A koya release whose site
+needs a newer koya-ts-sdk says so in its notes.
 
 ```sh
 npm install koya-ts-sdk

@@ -258,8 +258,9 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
     },
     /**
      * Stores one file or several, in order, with `alt` given to all of them. PNG, JPEG, GIF or
-     * WebP, up to 20 MB each and 20 MB together; more is refused with `413 too_large`. A Blob is
-     * stored as `blob`: give a `File` for its name, in Node
+     * WebP, told by the file's first bytes, up to 20 MB each and 20 MB together: more is refused
+     * with `413 too_large`, an empty file with `422 empty_file`, another type with
+     * `422 unsupported_type`. A Blob is stored as `blob`: give a `File` for its name, in Node
      * `new File([await fs.openAsBlob(path)], "cover.png")`.
      */
     uploadMedia: async (files: Blob | readonly Blob[], { alt }: { alt?: string } = {}) =>
