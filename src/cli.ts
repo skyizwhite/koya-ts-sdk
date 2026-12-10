@@ -100,7 +100,19 @@ function serverUrl(config: Config): string {
 
 async function connect(config: Config, space: string | undefined) {
   const client = admin(config, space);
-  const { version } = await client.getMe();
+  const url = serverUrl(config);
+  const notKoya = () => new UsageError(`${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`);
+  // koya answers this route with JSON, an error included: an error that is not
+  // koya's is from another server, or from a proxy in front of koya
+  const me: unknown = await client.getMe().catch((e: unknown) => {
+    if (e instanceof KoyaError && e.code === "not_json") throw notKoya();
+    if (e instanceof KoyaError && e.code === "http_error") {
+      throw new UsageError(`${url} answered /admin/api/v1/me with HTTP ${e.status}, not as koya does: it is not a koya server, or what is in front of it failed`);
+    }
+    throw e;
+  });
+  const version = typeof me === "object" && me !== null ? (me as { version?: unknown }).version : undefined;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+/.test(version)) throw notKoya();
   const [major, minor, patch] = version.split(".").map(Number) as [number, number, number];
   const [madeMajor, madeMinor, madePatch] = koyaVersion.split(".").map(Number) as [number, number, number];
   if (major !== madeMajor || minor < madeMinor || (minor === madeMinor && patch < madePatch)) {
@@ -234,7 +246,9 @@ main(process.argv.slice(2)).then(
   (e: unknown) => {
     if (e instanceof KoyaError) {
       console.error(`koya: ${e.status} ${e.code}: ${e.message}`);
-      if (e.code === "validation_failed" || e.code === "invalid_schema") console.error(JSON.stringify(e.details ?? [], null, 2));
+      if ((e.code === "validation_failed" || e.code === "invalid_schema") && e.details?.length) {
+        console.error(JSON.stringify(e.details, null, 2));
+      }
     } else if (
       e instanceof UsageError ||
       (e instanceof Error && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) ||

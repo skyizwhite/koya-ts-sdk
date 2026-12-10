@@ -56,6 +56,14 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/admin/api/v1/site/schema") {
     return send(200, { koyaSchema: 1, models: [{ name: "tag", kind: "list", fields: [{ name: "name", type: "text" }] }] });
   }
+  if (req.method === "POST" && req.url === "/admin/api/v1/bare/schema/plan") {
+    return send(400, { error: { code: "invalid_schema", message: "koyaSchema must be 1" } });
+  }
+  if (req.method === "POST" && req.url === "/admin/api/v1/detailed/schema/plan") {
+    return send(422, {
+      error: { code: "validation_failed", message: "Validation failed", details: [{ field: "name", code: "required", message: "is required" }] },
+    });
+  }
   send(404, { error: { code: "not_found", message: "No such endpoint" } });
 });
 
@@ -301,4 +309,46 @@ test("a space koya never makes is reported without a stack trace", async () => {
   const { code, stderr } = await run("pull", "--space", "My-Site");
   assert.equal(code, 1);
   assert.equal(stderr, `koya: The space is not a space name koya makes: "My-Site"\n`);
+});
+
+test("an answer to /me that koya does not give is reported in one line; koya's own errors as they are", async () => {
+  const answers: Array<[number, string, string, (url: string) => string]> = [
+    [200, "text/html", "<!doctype html><title>Welcome</title>", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
+    [200, "application/json", "{}", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
+    [200, "application/json", "null", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
+    [
+      404,
+      "text/html",
+      "<!doctype html><title>Not Found</title>",
+      (url) => `${url} answered /admin/api/v1/me with HTTP 404, not as koya does: it is not a koya server, or what is in front of it failed`,
+    ],
+    [
+      502,
+      "text/html",
+      "<!doctype html><title>Bad Gateway</title>",
+      (url) => `${url} answered /admin/api/v1/me with HTTP 502, not as koya does: it is not a koya server, or what is in front of it failed`,
+    ],
+    [401, "application/json", JSON.stringify({ error: { code: "unauthorized", message: "Invalid management key" } }), () => "401 unauthorized: Invalid management key"],
+  ];
+  for (const [status, type, body, message] of answers) {
+    const other = createServer((_req, res) => {
+      res.writeHead(status, { "content-type": type });
+      res.end(body);
+    });
+    await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
+    const url = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+    const { code, stderr } = await runAt(url, "pull");
+    other.close();
+    assert.equal(code, 1);
+    assert.equal(stderr, `koya: ${message(url)}\n`, `${status} ${body}`);
+  }
+});
+
+test("an error's details are printed only when it has some", async () => {
+  const bare = await run("plan", "--space", "bare");
+  assert.equal(bare.code, 1);
+  assert.equal(bare.stderr, "koya: 400 invalid_schema: koyaSchema must be 1\n");
+  const detailed = await run("plan", "--space", "detailed");
+  assert.equal(detailed.code, 1);
+  assert.match(detailed.stderr, /^koya: 422 validation_failed: Validation failed\n\[\n  \{\n    "field": "name"/);
 });
