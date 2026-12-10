@@ -50,12 +50,15 @@ export interface SystemFields {
 export type ListModels<M extends ModelMap> = { [K in keyof M]: "list" extends M[K]["kind"] ? K : never }[keyof M] & string;
 export type ObjectModels<M extends ModelMap> = { [K in keyof M]: "object" extends M[K]["kind"] ? K : never }[keyof M] & string;
 
-type Prev = [never, 0, 1, 2, 3];
+// D is the number of levels left after this one; the server embeds three at most
+type Prev = [never, 0, 1, 2];
+
+type PathsFrom<M extends ModelMap, K extends keyof M, D extends number> = [D] extends [never] ? never : RefPaths<M, M[K]["refs"], D>;
 
 // a custom field or a repeater is not a step of its own: its references count as the model's
 type RefPaths<M extends ModelMap, R, D extends number> = {
   [F in keyof R & string]: R[F] extends RefShape
-    ? F | (R[F]["model"] extends keyof M ? `${F}.${IncludePath<M, R[F]["model"], Prev[D]>}` : never)
+    ? F | (R[F]["model"] extends keyof M ? `${F}.${PathsFrom<M, R[F]["model"], Prev[D]>}` : never)
     : R[F] extends { custom: infer C }
       ? `${F}.${RefPaths<M, C, D>}`
       : R[F] extends { rows: infer Rows }
@@ -64,14 +67,11 @@ type RefPaths<M extends ModelMap, R, D extends number> = {
 }[keyof R & string];
 
 /**
- * `include` paths of model K: its reference fields, dotted into theirs, three deep.
+ * `include` paths of model K: its reference fields, dotted into theirs, three deep;
+ * the server refuses a fourth level with `400 bad_query`.
  * A reference inside a custom field or a repeater's rows is named through it: `meta.author`, `blocks.by`.
  */
-export type IncludePath<M extends ModelMap, K extends keyof M, D extends number = 3> = Untyped<M> extends true
-  ? string
-  : [D] extends [never]
-  ? never
-  : RefPaths<M, M[K]["refs"], D>;
+export type IncludePath<M extends ModelMap, K extends keyof M> = Untyped<M> extends true ? string : PathsFrom<M, K, 2>;
 
 type NestedPaths<I extends string, F extends string> = I extends `${F}.${infer Rest}` ? Rest : never;
 

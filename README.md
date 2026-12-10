@@ -54,6 +54,11 @@ A reference inside a custom field or a repeater's rows is included through it:
 `include: ["meta.author", "blocks.by"]` embeds `author` in `meta`, and `by` in
 each row that has it.
 
+`include` embeds three levels at most (`author.mentor.mentor`; a custom field
+or a repeater is not a level of its own) and 1000 contents in all, each counted
+as often as it is embedded; past either,
+the server answers `400 bad_query`. The type of `include` allows three levels.
+
 `fields` narrows the result type too: `fields: ["title"]` gives `{ title }`
 with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
 `revisedAt`), which are always delivered. Errors are thrown as `KoyaError` with the server's `status`,
@@ -173,7 +178,9 @@ and on the generated property.
 `koya types` types a custom field's value as its own `<Name>Data` /
 `<Name>Fields` pair (`SeoData`, `SeoFields`), a repeater's as an array of
 `{ fieldId: "heading" } & HeadingData` rows, and a `many` media field's as
-`Media[]` when delivered: a file that is gone drops out.
+`Media[]` when delivered: a file that is gone drops out. A `boolean` field is
+optional whether it is `required` or not: koya leaves one that was never given
+out of the content, and it reads as `false`.
 
 ```json
 {

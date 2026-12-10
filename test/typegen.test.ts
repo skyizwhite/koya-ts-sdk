@@ -37,3 +37,13 @@ test("only the custom fields a model uses are typed", () => {
   assert.match(types, /export interface HeadingData /);
   assert.doesNotMatch(types, /Footer/);
 });
+
+test("a schema without media fields imports nothing, so noUnusedLocals passes", () => {
+  const schema = defineSchema({ models: [{ name: "tag", kind: "list", fields: [{ name: "name", type: "text" }] }] });
+  assert.doesNotMatch(generateTypes(schema), /import/);
+});
+
+test("a schema with a media field imports the Media type", () => {
+  const schema = defineSchema({ models: [{ name: "tag", kind: "list", fields: [{ name: "icon", type: "media" }] }] });
+  assert.match(generateTypes(schema), /^import type \* as koya from "koya-ts-sdk";$/m);
+});
