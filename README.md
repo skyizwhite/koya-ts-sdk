@@ -182,7 +182,9 @@ A custom field is a set of fields defined once in `customFields`: a `custom`
 field holds one of them as an object, and a `repeater` holds any number of rows,
 each naming its custom field in `fieldId`. A `media` field with `many` holds
 several files in order. `help` on any field is shown under it in the editor,
-and on the generated property.
+and on the generated property. `defineSchema` types a custom field's fields as
+the server takes them (no `slug`, `custom` or `repeater` field, no `unique`, no
+`was`); a schema passed without it is checked when it is deployed.
 
 `koya types` types a custom field's value as its own `<Name>Data` /
 `<Name>Fields` pair (`SeoData`, `SeoFields`), a repeater's as an array of

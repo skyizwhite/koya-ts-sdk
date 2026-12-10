@@ -114,8 +114,11 @@ async function adminCalls() {
   // @ts-expect-error title is required
   admin.publishListContent("blog", "id", { data: { blocks: [{ fieldId: "heading", text: "Hi" }] } });
   admin.publishListContent("blog", "id", { data: { title: "x", blocks: [{ fieldId: "heading", text: "Hi" }] } });
-  // an update is merged: any field may be left out
+  // an update is merged: any field may be left out, and an optional one removed with null
   admin.updateListContent("blog", "id", { slug: null });
+  // @ts-expect-error not a required one: the merged data is checked whole
+  admin.updateListContent("blog", "id", { title: null });
+  admin.updateObject("site-settings", { postsPerPage: null, maintenance: null });
 
   expect<Equal<Awaited<ReturnType<typeof admin.getMe>>, Me>>();
   expect<Equal<Awaited<ReturnType<typeof admin.deploySchema>>, DeployResult>>();

@@ -21,7 +21,9 @@ export type CustomFieldMember = Inside<Exclude<Field, SlugField | CustomFieldFie
 
 /**
  * A set of fields a model uses as one field of type `custom`, or as the rows of
- * a `repeater`. None of its fields may be named `fieldId`.
+ * a `repeater`. None of its fields may be named `fieldId`. `defineSchema` holds
+ * custom fields to this type; a `Schema` taken as it is (one from `getSchema`,
+ * say) is checked by the server when it is deployed.
  */
 export interface CustomField extends Omit<AnyCustomField, "fields"> {
   fields: CustomFieldMember[];

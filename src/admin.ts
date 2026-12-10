@@ -60,8 +60,11 @@ export interface AdminContentList<Data> {
   limit: number;
 }
 
-/** Field values merged onto a draft: any may be left out, and `null` removes one. */
-export type DataInput<Data> = { [F in keyof Data]?: Data[F] | null };
+/**
+ * Field values merged onto a draft: any may be left out, and `null` removes an
+ * optional one. The merged data is checked whole, so a required one stays.
+ */
+export type DataInput<Data> = { [F in keyof Data]?: {} extends Pick<Data, F> ? Data[F] | null : Data[F] };
 
 /**
  * What `createListContent` takes besides the data. The timestamps (ISO 8601) are
