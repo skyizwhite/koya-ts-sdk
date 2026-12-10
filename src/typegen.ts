@@ -118,12 +118,17 @@ function usedCustomFields(models: Model[]): Set<string> {
   return used;
 }
 
+export interface GenerateTypesOptions {
+  /** The module the declarations import `Media` from. Default `"koya-ts-sdk"`. */
+  from?: string;
+}
+
 /**
- * TypeScript declarations for a schema: per model `<Name>Data` and
- * `<Name>Fields`, the same pair per custom field a model uses, and
- * `KoyaModels`, which `createClient` and `createAdminClient` take.
+ * TypeScript declarations for a schema, as `koya types` writes them: per model
+ * `<Name>Data` and `<Name>Fields`, the same pair per custom field a model
+ * uses, and `KoyaModels`, which `createClient` and `createAdminClient` take.
  */
-export function generateTypes(schema: Schema, { from = "koya-ts-sdk" }: { from?: string } = {}): string {
+export function generateTypes(schema: Schema, { from = "koya-ts-sdk" }: GenerateTypesOptions = {}): string {
   const models = schema.models ?? [];
   const used = usedCustomFields(models);
   const customFields = (schema.customFields ?? []).filter((c) => used.has(c.name));

@@ -1,4 +1,33 @@
-import type { CustomField, Field, Model, Schema, Webhook } from "./generated/koya.ts";
+import type {
+  CustomField as AnyCustomField,
+  CustomFieldField,
+  Field,
+  Model,
+  RepeaterField,
+  Schema,
+  SlugField,
+  Webhook,
+} from "./generated/koya.ts";
+
+// each member of a union without `was`, and with `unique` at most false where it has `unique`
+type Inside<T> = T extends { unique?: unknown }
+  ? Omit<T, "unique" | "was"> & { unique?: false; was?: never }
+  : T extends unknown
+    ? Omit<T, "was"> & { was?: never }
+    : never;
+
+/** A field inside a custom field: any type but `slug`, `custom` and `repeater`, neither `unique` nor renamed with `was`. */
+export type CustomFieldMember = Inside<Exclude<Field, SlugField | CustomFieldField | RepeaterField>>;
+
+/**
+ * A set of fields a model uses as one field of type `custom`, or as the rows of
+ * a `repeater`. None of its fields may be named `fieldId`. `defineSchema` holds
+ * custom fields to this type; a `Schema` taken as it is (one from `getSchema`,
+ * say) is checked by the server when it is deployed.
+ */
+export interface CustomField extends Omit<AnyCustomField, "fields"> {
+  fields: CustomFieldMember[];
+}
 
 /** A schema document (`koyaSchema: 1`), as SCHEMA.md in koya specifies it. */
 export function defineSchema(schema: { webhooks?: Webhook[]; models: Model[]; customFields?: CustomField[] }): Schema {
@@ -26,4 +55,4 @@ export function defineConfig(config: Config): Config {
   return config;
 }
 
-export type { CustomField, Field, Model, Schema, Webhook };
+export type { Field, Model, Schema, Webhook };

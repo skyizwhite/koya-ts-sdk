@@ -48,34 +48,29 @@ anyone who loads it, and it reads only what is published. Keep draft keys on
 preview pages.
 
 `KoyaModels` is what `koya types` writes (below). Without it every model and
-field is accepted and every content is `{ [field: string]: unknown }`.
+field is accepted and every content is `{ [field: string]: unknown }`. Name a
+content's type with `Delivered<KoyaModels, "blog", "tags">` (the include paths
+last), not by indexing `KoyaModels`. A typed client exported from a project
+that emits declarations needs its type written: `export const koya:
+Client<KoyaModels> = createClient<KoyaModels>(...)`.
 
 A reference inside a custom field or a repeater's rows is included through it:
 `include: ["meta.author", "blocks.by"]` embeds `author` in `meta`, and `by` in
 each row that has it.
 
-`include` embeds three levels at most (`author.mentor.mentor`; a custom field
-or a repeater is not a level of its own) and 1000 contents in all, each counted
-as often as it is embedded; past either,
-the server answers `400 bad_query`. The type of `include` allows three levels.
+`include` embeds three levels at most (`author.mentor.mentor`) and 1000
+contents in all, each counted as often as it is embedded; past either, the
+server answers `400 bad_query`.
 
 `fields` narrows the result type too: `fields: ["title"]` gives `{ title }`
 with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
 `revisedAt`), which are always delivered.
 
 Errors are thrown as `KoyaError` with the server's `status`, `code`, `message`
-and `details`. Two codes are the SDK's own: `http_error`, for an error answer
-that is not koya's JSON (from a proxy in front of it, say), and `not_json`,
-for a 2xx answer that is not JSON, which koya never gives: its `status` is the
-2xx one, and the server is most likely not koya.
-
-Both clients check what goes into a URL path. A model, id or slug that koya
-never makes (one outside its pattern in the OpenAPI document, such as `Hello`
-for a slug or `../keys/x` for an id) is not sent: the call is refused with a
-`KoyaError` of status 404 and code `not_found`, as the server answers for
-content that does not exist, so a slug taken from a URL can be passed as it is.
-A space name koya never makes is a mistake in the options: `createClient` and
-`createAdminClient` throw on it.
+and `details`. An error answer that is not koya's (from a proxy, say) has the
+code `http_error`, and a 2xx answer that is not JSON `not_json`. A model, id or
+slug that cannot exist is refused as `404 not_found` without a request, so a
+slug from a URL can be passed as it is.
 
 ## Managing content
 
@@ -92,8 +87,8 @@ const admin = createAdminClient<KoyaModels>({
 });
 
 const [cover] = await admin.uploadMedia(new File([await openAsBlob("cover.png")], "cover.png"), { alt: "Cover" });
-const post = await admin.createListContent("blog", { title: "Hello", cover: cover!.id }); // a draft
-await admin.updateListContent("blog", post.id, { slug: null }); // null removes a key
+const post = await admin.createListContent("blog", { title: "Hello", slug: "hello", cover: cover!.id }); // a draft
+await admin.updateListContent("blog", post.id, { cover: null }); // null removes a field
 await admin.publishListContent("blog", post.id);
 
 await admin.updateObject("about", { body: "<p>Hi</p>" }); // an object model's content: no id
@@ -183,9 +178,10 @@ and on the generated property.
 `koya types` types a custom field's value as its own `<Name>Data` /
 `<Name>Fields` pair (`SeoData`, `SeoFields`), a repeater's as an array of
 `{ fieldId: "heading" } & HeadingData` rows, and a `many` media field's as
-`Media[]` when delivered: a file that is gone drops out. A `boolean` field is
-optional whether it is `required` or not: koya leaves one that was never given
-out of the content, and it reads as `false`.
+`Media[]` when delivered: a file that is gone drops out.
+
+A file `koya types` wrote keeps working when koya-ts-sdk is upgraded within its
+major version; run `koya types` again to type what the new release adds.
 
 ```json
 {
@@ -215,32 +211,9 @@ Each command that reaches the server first asks its version. A server older
 than the koya this koya-ts-sdk is made for, or of another major version, is
 warned of on stderr, and the command goes on.
 
-## Developing
+## Contributing
 
-Node comes from [mise](https://mise.jdx.dev), as `mise.toml` pins it: `mise install`,
-then run commands where mise is activated, or prefix them with `mise exec --`.
-
-```sh
-npm install
-npm run openapi:sync [-- 0.27.2 | ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts; default: koya's latest release
-npm run generate    # openapi/koya.yaml -> src/generated/koya.ts (orval)
-npm test
-npm run typecheck   # also checks the type-level tests in test/types.test.ts
-npm run build
-```
-
-`src/generated/` is generated from koya's OpenAPI document and checked in; the
-hand-written layer over it is `client.ts`, `admin.ts`, `models.ts`, `typegen.ts`
-and `cli.ts`. Every generated call goes through `koyaFetch` in `http.ts`, which
-adds the key the path needs and turns error answers, and answers that are not
-JSON, into `KoyaError`.
-
-## Releasing
-
-Bump `version` in `package.json`, commit, and push the tag `v<version>`: the
-Publish workflow checks the tag against `package.json`, runs the type check and
-the tests, builds `dist/` and publishes it to npm with provenance. Only a
-`vX.Y.Z` tag starts it; a prerelease tag does not.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for developing and releasing koya-ts-sdk.
 
 ## License
 

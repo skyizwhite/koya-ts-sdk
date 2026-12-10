@@ -28,7 +28,13 @@ import {
   updateMedia,
   uploadMedia,
 } from "./generated/koya.ts";
-import type { AdminContent as RawAdminContent, GetAdminListParams, Schema } from "./generated/koya.ts";
+import type {
+  AdminContent as RawAdminContent,
+  ContentData,
+  GetAdminListParams,
+  PublishContent,
+  Schema,
+} from "./generated/koya.ts";
 import { checkSegments, checkSpace } from "./http.ts";
 import type { Transport } from "./http.ts";
 import type { AnyModels, ListModels, ModelMap, ObjectModels } from "./models.ts";
@@ -54,9 +60,16 @@ export interface AdminContentList<Data> {
   limit: number;
 }
 
-/** Field values to write; `null` removes a key when saving a draft. */
-export type DataInput<Data> = { [F in keyof Data]?: Data[F] | null };
+/**
+ * Field values merged onto a draft: any may be left out, and `null` removes an
+ * optional one. The merged data is checked whole, so a required one stays.
+ */
+export type DataInput<Data> = { [F in keyof Data]?: {} extends Pick<Data, F> ? Data[F] | null : Data[F] };
 
+/**
+ * What `createListContent` takes besides the data. The timestamps (ISO 8601) are
+ * for importing contents made elsewhere; the server sets each one left out.
+ */
 export interface CreateOptions {
   /** Publish at once instead of saving a draft. */
   publish?: boolean;
@@ -77,8 +90,12 @@ export interface AdminListQuery {
 }
 
 export interface PublishOptions<Data> {
-  /** Published instead of the draft. */
-  data?: DataInput<Data>;
+  /**
+   * Published instead of the draft, whole: it replaces the published data, so
+   * its required fields are required.
+   */
+  data?: Data;
+  /** The publish date (ISO 8601) instead of the first one's; `revisedAt` is set to now either way. */
   publishedAt?: string;
 }
 
@@ -129,12 +146,15 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       checkSegments({ model, slug });
       return getAdminListContentBySlug(space, model, slug, init) as Promise<any>;
     },
-    /** Saved as a draft unless `publish`. */
-    async createListContent<K extends ListModels<M>>(model: K, data: DataInput<Data<K>>, options: CreateOptions = {}): Content<K> {
+    /** Saved as a draft unless `publish`; its required fields are required in a draft too. */
+    async createListContent<K extends ListModels<M>>(model: K, data: Data<K>, options: CreateOptions = {}): Content<K> {
       checkSegments({ model });
-      return createAdminListContent(space, model, { data, ...options }, init) as Promise<any>;
+      return createAdminListContent(space, model, { data: data as ContentData, ...options }, init) as Promise<any>;
     },
-    /** Merged onto the current draft (or the published data): keys given replace, `null` removes. */
+    /**
+     * Merged onto the current draft (or the published data): keys given replace, `null` removes.
+     * What results is checked whole, so a required field cannot be removed.
+     */
     async updateListContent<K extends ListModels<M>>(model: K, id: string, data: DataInput<Data<K>>): Content<K> {
       checkSegments({ model, id });
       return updateAdminListContent(space, model, id, { data }, init) as Promise<any>;
@@ -142,7 +162,7 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
     /** Publishes `data` when given, else the draft, else re-publishes. */
     async publishListContent<K extends ListModels<M>>(model: K, id: string, options: PublishOptions<Data<K>> = {}): Content<K> {
       checkSegments({ model, id });
-      return publishAdminListContent(space, model, id, options, init) as Promise<any>;
+      return publishAdminListContent(space, model, id, options as PublishContent, init) as Promise<any>;
     },
     /**
      * Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published`
@@ -179,7 +199,10 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       checkSegments({ model });
       return getAdminObject(space, model, init) as Promise<any>;
     },
-    /** Merged onto the current draft (or the published data); the first update makes the content. */
+    /**
+     * Merged onto the current draft (or the published data), and checked whole. The first
+     * update makes the content, so it must give the required fields.
+     */
     async updateObject<K extends ObjectModels<M>>(model: K, data: DataInput<Data<K>>): Content<K> {
       checkSegments({ model });
       return updateAdminObject(space, model, { data }, init) as Promise<any>;
@@ -187,7 +210,7 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
     /** Publishes `data` when given, else the draft, else re-publishes; `data` makes the content when it has none. */
     async publishObject<K extends ObjectModels<M>>(model: K, options: PublishOptions<Data<K>> = {}): Content<K> {
       checkSegments({ model });
-      return publishAdminObject(space, model, options, init) as Promise<any>;
+      return publishAdminObject(space, model, options as PublishContent, init) as Promise<any>;
     },
     /** Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published` when it is not published. */
     async unpublishObject<K extends ObjectModels<M>>(model: K): Content<K> {
