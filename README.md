@@ -48,22 +48,29 @@ anyone who loads it, and it reads only what is published. Keep draft keys on
 preview pages.
 
 `KoyaModels` is what `koya types` writes (below). Without it every model and
-field is accepted and every content is `{ [field: string]: unknown }`.
+field is accepted and every content is `{ [field: string]: unknown }`. Name a
+content's type with `Delivered<KoyaModels, "blog", "tags">` (the include paths
+last), not by indexing `KoyaModels`. A typed client exported from a project
+that emits declarations needs its type written: `export const koya:
+Client<KoyaModels> = createClient<KoyaModels>(...)`.
 
 A reference inside a custom field or a repeater's rows is included through it:
 `include: ["meta.author", "blocks.by"]` embeds `author` in `meta`, and `by` in
 each row that has it.
 
 `include` embeds three levels at most (`author.mentor.mentor`) and 1000
-contents in all; past either, the server answers `400 bad_query`.
+contents in all, each counted as often as it is embedded; past either, the
+server answers `400 bad_query`.
 
 `fields` narrows the result type too: `fields: ["title"]` gives `{ title }`
 with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
 `revisedAt`), which are always delivered.
 
 Errors are thrown as `KoyaError` with the server's `status`, `code`, `message`
-and `details`. An id or slug that cannot exist, such as one taken from a URL,
-is refused as `404 not_found` without a request.
+and `details`. An error answer that is not koya's (from a proxy, say) has the
+code `http_error`, and a 2xx answer that is not JSON `not_json`. A model, id or
+slug that cannot exist is refused as `404 not_found` without a request, so a
+slug from a URL can be passed as it is.
 
 ## Managing content
 
