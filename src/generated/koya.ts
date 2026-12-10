@@ -370,7 +370,7 @@ export interface Model {
      */
   previewUrl?: string;
   /**
-     * Template for the editor's published page link, starting with `http://` or `https://`; `{CONTENT_ID}` and `{CONTENT_SLUG}` (the published one) are substituted. A template with `{CONTENT_SLUG}` needs a slug field, and no link is shown while the slug is blank.
+     * Template for the editor's published page link, starting with `http://` or `https://`; `{CONTENT_ID}` and `{CONTENT_SLUG}` (the published one) are substituted, and `{DRAFT_KEY}` by nothing. A template with `{CONTENT_SLUG}` needs a slug field, and no link is shown while the slug is blank.
      * @pattern ^[Hh][Tt][Tt][Pp][Ss]?://.
      */
   publicUrl?: string;
@@ -551,7 +551,7 @@ export const MediaMime = {
 export interface Media {
   /** 12 lowercase letters and digits; a ULID for a media from before */
   id: string;
-  /** Absolute: KOYA_BASE_URL + /media/{space}/{id}.{ext} */
+  /** Absolute: KOYA_BASE_URL + /media/{space}/{id}.{ext}. It is served to anyone, with no key, whether or not a content using it is published, with `Cache-Control: public, max-age=31536000, immutable`. */
   url: string;
   /** The uploaded file's base name */
   filename: string;
@@ -594,7 +594,7 @@ export interface MediaList {
 export type BadRequestResponse = ApiError;
 
 /**
- * `bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`/`fields`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), or a bad integer
+ * `bad_query`: a malformed `filters`, an unknown field in `filters`/`orders`/`include`/`fields`, an unknown operator, an operator or an order a custom field, a field inside one or a repeater does not take, an order on a field that does not sort, a value that is not a number for a `number` field or not `true`/`false` for a `boolean` one, an `include` path with a segment that is not a reference (or, on the way to one, a custom field or a repeater), an `include` path naming more than 3 references or an answer embedding more than 1000 contents, or a bad integer
  */
 export type BadQueryResponse = ApiError;
 
@@ -697,7 +697,10 @@ export type FieldsParameter = string;
  * contents' published data, even when the request carries a `draftKey`;
  * an embedded content carries no draft key. Referenced contents that
  * are missing or unpublished are dropped from a `many` field and `null` in a
- * single one.
+ * single one. A path names at most 3 references, the custom fields and
+ * repeaters on its way not counted, and an answer embeds at most 1000
+ * contents, each counted as often as it is embedded and before `fields`
+ * leaves any out; past either is `bad_query`.
  */
 export type IncludeParameter = string;
 
@@ -771,7 +774,10 @@ q?: QParameter;
  * contents' published data, even when the request carries a `draftKey`;
  * an embedded content carries no draft key. Referenced contents that
  * are missing or unpublished are dropped from a `many` field and `null` in a
- * single one.
+ * single one. A path names at most 3 references, the custom fields and
+ * repeaters on its way not counted, and an answer embeds at most 1000
+ * contents, each counted as often as it is embedded and before `fields`
+ * leaves any out; past either is `bad_query`.
  */
 include?: IncludeParameter;
 };
@@ -796,7 +802,10 @@ fields?: FieldsParameter;
  * contents' published data, even when the request carries a `draftKey`;
  * an embedded content carries no draft key. Referenced contents that
  * are missing or unpublished are dropped from a `many` field and `null` in a
- * single one.
+ * single one. A path names at most 3 references, the custom fields and
+ * repeaters on its way not counted, and an answer embeds at most 1000
+ * contents, each counted as often as it is embedded and before `fields`
+ * leaves any out; past either is `bad_query`.
  */
 include?: IncludeParameter;
 /**
@@ -825,7 +834,10 @@ fields?: FieldsParameter;
  * contents' published data, even when the request carries a `draftKey`;
  * an embedded content carries no draft key. Referenced contents that
  * are missing or unpublished are dropped from a `many` field and `null` in a
- * single one.
+ * single one. A path names at most 3 references, the custom fields and
+ * repeaters on its way not counted, and an answer embeds at most 1000
+ * contents, each counted as often as it is embedded and before `fields`
+ * leaves any out; past either is `bad_query`.
  */
 include?: IncludeParameter;
 /**
@@ -854,7 +866,10 @@ fields?: FieldsParameter;
  * contents' published data, even when the request carries a `draftKey`;
  * an embedded content carries no draft key. Referenced contents that
  * are missing or unpublished are dropped from a `many` field and `null` in a
- * single one.
+ * single one. A path names at most 3 references, the custom fields and
+ * repeaters on its way not counted, and an answer embeds at most 1000
+ * contents, each counted as often as it is embedded and before `fields`
+ * leaves any out; past either is `bad_query`.
  */
 include?: IncludeParameter;
 /**
@@ -1998,6 +2013,7 @@ export const getUploadMediaUrl = (space: string,) => {
  * together, decided by the file's leading bytes; the part's Content-Type is
  * ignored. The whole request body is limited to 21 MB. A JPEG, PNG or WebP
  * is stored without its metadata but its orientation and colour profile.
+ * A file refused stores none of them.
  * @summary Upload images
  */
 export const uploadMedia = async (space: string,
