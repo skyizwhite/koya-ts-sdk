@@ -26,3 +26,6 @@ Bump `version` in `package.json`, commit, and push the tag `v<version>`: the
 Publish workflow checks the tag against `package.json`, runs the type check and
 the tests, builds `dist/` and publishes it to npm with provenance. Only a
 `vX.Y.Z` tag starts it; a prerelease tag does not.
+
+A release made after `npm run openapi:sync` to a newer koya that the SDK now
+needs also changes the koya version the README says it works with.
