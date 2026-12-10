@@ -9,7 +9,7 @@ import { createAdminClient } from "./admin.ts";
 import type { Config } from "./config.ts";
 import type { Change, Schema } from "./generated/koya.ts";
 import { koyaVersion } from "./generated/koya-version.ts";
-import { KoyaError } from "./http.ts";
+import { KoyaError, segments } from "./http.ts";
 import { generateTypes } from "./typegen.ts";
 
 const USAGE = `Usage: koya <command> [options]
@@ -113,10 +113,12 @@ async function connect(config: Config, space: string | undefined) {
 
 function admin(config: Config, space: string | undefined) {
   const baseUrl = serverUrl(config);
+  const name = space ?? setting(config.space, "KOYA_SPACE", "The space");
+  if (!segments.space.test(name)) throw new UsageError(`The space is not a space name koya makes: ${JSON.stringify(name)}`);
   return createAdminClient({
     baseUrl,
     fetch: reaching(baseUrl),
-    space: space ?? setting(config.space, "KOYA_SPACE", "The space"),
+    space: name,
     managementKey: setting(undefined, "KOYA_MANAGEMENT_KEY", "The management key"),
   });
 }

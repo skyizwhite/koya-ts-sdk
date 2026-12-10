@@ -29,6 +29,7 @@ import {
   uploadMedia,
 } from "./generated/koya.ts";
 import type { AdminContent as RawAdminContent, GetAdminListParams, Schema } from "./generated/koya.ts";
+import { checkSegments, checkSpace } from "./http.ts";
 import type { Transport } from "./http.ts";
 import type { AnyModels, ListModels, ModelMap, ObjectModels } from "./models.ts";
 
@@ -92,7 +93,7 @@ export interface DeployOptions {
  */
 export function createAdminClient<M extends ModelMap = AnyModels>(options: AdminClientOptions) {
   const transport: Transport = { baseUrl: options.baseUrl, managementKey: options.managementKey, fetch: options.fetch };
-  const { space } = options;
+  const space = checkSpace(options.space);
   const init = { transport };
   type Data<K extends keyof M> = M[K]["data"];
   type Content<K extends keyof M> = Promise<AdminContent<Data<K>>>;
@@ -108,7 +109,8 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       deploySchema(space, schema, force ? { force: "true" } : undefined, init),
 
     /** Every content of a `list` model, drafts included; filters, orders and `q` apply to the draft when there is one. */
-    getList<K extends ListModels<M>>(model: K, query: AdminListQuery = {}): Promise<AdminContentList<Data<K>>> {
+    async getList<K extends ListModels<M>>(model: K, query: AdminListQuery = {}): Promise<AdminContentList<Data<K>>> {
+      checkSegments({ model });
       const params: GetAdminListParams = {};
       if (query.limit !== undefined) params.limit = query.limit;
       if (query.offset !== undefined) params.offset = query.offset;
@@ -118,86 +120,118 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       return getAdminList(space, model, params, init) as Promise<any>;
     },
     /** One content of a `list` model, reached through its id: both versions, as stored. */
-    getListContent<K extends ListModels<M>>(model: K, id: string): Content<K> {
+    async getListContent<K extends ListModels<M>>(model: K, id: string): Content<K> {
+      checkSegments({ model, id });
       return getAdminListContent(space, model, id, init) as Promise<any>;
     },
     /** One content of a `list` model, found by its published slug or its draft's: both versions, as stored. */
-    getListContentBySlug<K extends ListModels<M>>(model: K, slug: string): Content<K> {
+    async getListContentBySlug<K extends ListModels<M>>(model: K, slug: string): Content<K> {
+      checkSegments({ model, slug });
       return getAdminListContentBySlug(space, model, slug, init) as Promise<any>;
     },
     /** Saved as a draft unless `publish`. */
-    createListContent<K extends ListModels<M>>(model: K, data: DataInput<Data<K>>, options: CreateOptions = {}): Content<K> {
+    async createListContent<K extends ListModels<M>>(model: K, data: DataInput<Data<K>>, options: CreateOptions = {}): Content<K> {
+      checkSegments({ model });
       return createAdminListContent(space, model, { data, ...options }, init) as Promise<any>;
     },
     /** Merged onto the current draft (or the published data): keys given replace, `null` removes. */
-    updateListContent<K extends ListModels<M>>(model: K, id: string, data: DataInput<Data<K>>): Content<K> {
+    async updateListContent<K extends ListModels<M>>(model: K, id: string, data: DataInput<Data<K>>): Content<K> {
+      checkSegments({ model, id });
       return updateAdminListContent(space, model, id, { data }, init) as Promise<any>;
     },
     /** Publishes `data` when given, else the draft, else re-publishes. */
-    publishListContent<K extends ListModels<M>>(model: K, id: string, options: PublishOptions<Data<K>> = {}): Content<K> {
+    async publishListContent<K extends ListModels<M>>(model: K, id: string, options: PublishOptions<Data<K>> = {}): Content<K> {
+      checkSegments({ model, id });
       return publishAdminListContent(space, model, id, options, init) as Promise<any>;
     },
     /**
      * Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published`
      * when it is not published, and `409 in_use` while another content refers to it.
      */
-    unpublishListContent<K extends ListModels<M>>(model: K, id: string): Content<K> {
+    async unpublishListContent<K extends ListModels<M>>(model: K, id: string): Content<K> {
+      checkSegments({ model, id });
       return unpublishAdminListContent(space, model, id, init) as Promise<any>;
     },
     /**
      * Drops the draft of a published content. Refused with `409 not_published` when it is not
      * published, and `409 no_draft` when it has no draft.
      */
-    discardListContentDraft<K extends ListModels<M>>(model: K, id: string): Content<K> {
+    async discardListContentDraft<K extends ListModels<M>>(model: K, id: string): Content<K> {
+      checkSegments({ model, id });
       return discardAdminListContentDraft(space, model, id, init) as Promise<any>;
     },
     /** Refused with `409 in_use` while another content refers to it. */
-    deleteListContent: (model: ListModels<M>, id: string) => deleteAdminListContent(space, model, id, init),
+    deleteListContent: async (model: ListModels<M>, id: string) => {
+      checkSegments({ model, id });
+      return deleteAdminListContent(space, model, id, init);
+    },
     /** The key that serves the draft through the delivery API, for preview URLs. */
-    getListContentDraftKey: async (model: ListModels<M>, id: string) =>
-      (await getAdminListContentDraftKey(space, model, id, init)).draftKey,
+    getListContentDraftKey: async (model: ListModels<M>, id: string) => {
+      checkSegments({ model, id });
+      return (await getAdminListContentDraftKey(space, model, id, init)).draftKey;
+    },
 
     /**
      * The one content of an `object` model, reached through the model: both versions, as stored.
      * Refused with `404 not_found` until its first update or publish.
      */
-    getObject<K extends ObjectModels<M>>(model: K): Content<K> {
+    async getObject<K extends ObjectModels<M>>(model: K): Content<K> {
+      checkSegments({ model });
       return getAdminObject(space, model, init) as Promise<any>;
     },
     /** Merged onto the current draft (or the published data); the first update makes the content. */
-    updateObject<K extends ObjectModels<M>>(model: K, data: DataInput<Data<K>>): Content<K> {
+    async updateObject<K extends ObjectModels<M>>(model: K, data: DataInput<Data<K>>): Content<K> {
+      checkSegments({ model });
       return updateAdminObject(space, model, { data }, init) as Promise<any>;
     },
     /** Publishes `data` when given, else the draft, else re-publishes; `data` makes the content when it has none. */
-    publishObject<K extends ObjectModels<M>>(model: K, options: PublishOptions<Data<K>> = {}): Content<K> {
+    async publishObject<K extends ObjectModels<M>>(model: K, options: PublishOptions<Data<K>> = {}): Content<K> {
+      checkSegments({ model });
       return publishAdminObject(space, model, options, init) as Promise<any>;
     },
     /** Takes it off the delivery API, keeping its data as a draft. Refused with `409 not_published` when it is not published. */
-    unpublishObject<K extends ObjectModels<M>>(model: K): Content<K> {
+    async unpublishObject<K extends ObjectModels<M>>(model: K): Content<K> {
+      checkSegments({ model });
       return unpublishAdminObject(space, model, init) as Promise<any>;
     },
     /** Drops its draft. Refused with `409 not_published` when it is not published, and `409 no_draft` when it has no draft. */
-    discardObjectDraft<K extends ObjectModels<M>>(model: K): Content<K> {
+    async discardObjectDraft<K extends ObjectModels<M>>(model: K): Content<K> {
+      checkSegments({ model });
       return discardAdminObjectDraft(space, model, init) as Promise<any>;
     },
     /** The key that serves the draft through the delivery API, for preview URLs. */
-    getObjectDraftKey: async (model: ObjectModels<M>) => (await getAdminObjectDraftKey(space, model, init)).draftKey,
+    getObjectDraftKey: async (model: ObjectModels<M>) => {
+      checkSegments({ model });
+      return (await getAdminObjectDraftKey(space, model, init)).draftKey;
+    },
 
     /** The keys, without their plaintext, and the webhook secret. */
     listDeliveryKeys: () => listDeliveryKeys(space, init),
     /** The plaintext `key` is in this answer only. */
     createDeliveryKey: (label = "") => createDeliveryKey(space, { label }, init),
-    deleteDeliveryKey: (id: string) => deleteDeliveryKey(space, id, init),
+    deleteDeliveryKey: async (id: string) => {
+      checkSegments({ id });
+      return deleteDeliveryKey(space, id, init);
+    },
 
     /** Newest first; `q` matches file names. */
     listMedia: (query: { q?: string; limit?: number; offset?: number } = {}) => listMedia(space, query, init),
-    getMedia: (id: string) => getMedia(space, id, init),
+    getMedia: async (id: string) => {
+      checkSegments({ id });
+      return getMedia(space, id, init);
+    },
     /** PNG, JPEG, GIF or WebP, up to 20 MB each. In Node, `fs.openAsBlob(path)` gives a Blob. */
     uploadMedia: async (files: Blob | readonly Blob[], { alt }: { alt?: string } = {}) =>
       (await uploadMedia(space, { file: Array.isArray(files) ? [...files] : [files as Blob], ...(alt ? { alt } : {}) }, init)).media,
-    updateMedia: (id: string, { alt }: { alt: string }) => updateMedia(space, id, { alt }, init),
+    updateMedia: async (id: string, { alt }: { alt: string }) => {
+      checkSegments({ id });
+      return updateMedia(space, id, { alt }, init);
+    },
     /** Refused with `409 in_use` while a content uses it. */
-    deleteMedia: (id: string) => deleteMedia(space, id, init),
+    deleteMedia: async (id: string) => {
+      checkSegments({ id });
+      return deleteMedia(space, id, init);
+    },
   };
 }
 
