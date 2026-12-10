@@ -2,11 +2,23 @@
   "name": "koya-ts-sdk",
   "version": "0.11.0",
   "description": "TypeScript client for koya, a self-hosted headless CMS: the delivery and admin APIs, a schema you deploy from npm scripts, and types generated from it",
+  "keywords": [
+    "koya",
+    "cms",
+    "headless-cms",
+    "sdk",
+    "client",
+    "typescript"
+  ],
   "license": "MIT",
   "author": "Akira Tempaku",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/skyizwhite/koya-ts-sdk.git"
+  },
+  "homepage": "https://github.com/skyizwhite/koya-ts-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/skyizwhite/koya-ts-sdk/issues"
   },
   "type": "module",
   "engines": {
@@ -32,11 +44,14 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
     "typecheck": "tsc --noEmit",
     "test": "node --test 'test/**/*.test.ts'",
-    "prepare": "npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",
     "orval": "^8.37.0",
     "typescript": "^7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

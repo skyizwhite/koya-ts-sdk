@@ -11,11 +11,8 @@ self-hosted headless CMS:
 ESM, nothing at runtime but `fetch`: Node 22.18+, Deno, Bun, edge runtimes.
 
 ```sh
-npm install github:skyizwhite/koya-ts-sdk#v0.11.0
+npm install koya-ts-sdk
 ```
-
-It is not on the npm registry yet. npm builds `dist/` on install, so the first
-one takes a moment.
 
 ## Reading content
 
@@ -205,7 +202,7 @@ then run commands where mise is activated, or prefix them with `mise exec --`.
 
 ```sh
 npm install
-npm run openapi:sync [-- ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts; default: koya's master on GitHub
+npm run openapi:sync [-- 0.27.2 | ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts; default: koya's latest release
 npm run generate    # openapi/koya.yaml -> src/generated/koya.ts (orval)
 npm test
 npm run typecheck   # also checks the type-level tests in test/types.test.ts
@@ -216,6 +213,13 @@ npm run build
 hand-written layer over it is `client.ts`, `admin.ts`, `models.ts`, `typegen.ts`
 and `cli.ts`. Every generated call goes through `koyaFetch` in `http.ts`, which
 adds the key the path needs and turns error answers into `KoyaError`.
+
+## Releasing
+
+Bump `version` in `package.json`, commit, and push the tag `v<version>`: the
+Publish workflow checks the tag against `package.json`, runs the type check and
+the tests, builds `dist/` and publishes it to npm with provenance. Only a
+`vX.Y.Z` tag starts it; a prerelease tag does not.
 
 ## License
 
