@@ -59,8 +59,7 @@ A reference inside a custom field or a repeater's rows is included through it:
 each row that has it.
 
 `include` embeds three levels at most (`author.mentor.mentor`) and 1000
-contents in all, each counted as often as it is embedded; past either, the
-server answers `400 bad_query`.
+contents in all; past either, the server answers `400 bad_query`.
 
 `fields` narrows the result type too: `fields: ["title"]` gives `{ title }`
 with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
