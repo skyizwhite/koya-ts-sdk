@@ -59,6 +59,14 @@ with the system fields (`id`, `createdAt`, `updatedAt`, `publishedAt`,
 `revisedAt`), which are always delivered. Errors are thrown as `KoyaError` with the server's `status`,
 `code`, `message` and `details`.
 
+Both clients check what goes into a URL path. A model, id or slug that koya
+never makes (one outside its pattern in the OpenAPI document, such as `Hello`
+for a slug or `../keys/x` for an id) is not sent: the call is refused with a
+`KoyaError` of status 404 and code `not_found`, as the server answers for
+content that does not exist, so a slug taken from a URL can be passed as it is.
+A space name koya never makes is a mistake in the options: `createClient` and
+`createAdminClient` throw on it.
+
 ## Managing content
 
 The management key can change everything in its space: use it on a server only.

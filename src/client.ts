@@ -1,5 +1,6 @@
 import { getList, getListContent, getListContentBySlug, getObject } from "./generated/koya.ts";
 import type { GetListParams } from "./generated/koya.ts";
+import { checkSegments, checkSpace } from "./http.ts";
 import type { Transport } from "./http.ts";
 import type {
   AnyModels,
@@ -78,40 +79,44 @@ function params(query: ListQuery<any, any, string, string> & { draftKey?: string
  */
 export function createClient<M extends ModelMap = AnyModels>(options: ClientOptions) {
   const transport: Transport = { baseUrl: options.baseUrl, deliveryKey: options.deliveryKey, fetch: options.fetch };
-  const { space } = options;
+  const space = checkSpace(options.space);
 
   return {
     /** A page of published contents of a `list` model, newest published first by default. */
-    getList<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
+    async getList<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       query?: ListQuery<M, K, I, F>,
     ): Promise<ContentList<Result<M, K, I, F>>> {
+      checkSegments({ model });
       return getList(space, model, params(query), { transport }) as Promise<any>;
     },
 
     /** One published content of a `list` model, or its draft with `draftKey`. */
-    getListContent<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
+    async getListContent<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       id: string,
       query?: ContentQuery<M, K, I, F>,
     ): Promise<Result<M, K, I, F>> {
+      checkSegments({ model, id });
       return getListContent(space, model, id, params(query), { transport }) as Promise<any>;
     },
 
     /** One published content of a `list` model, found by its slug; with its `draftKey`, by its draft's slug, and its draft is read. */
-    getListContentBySlug<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
+    async getListContentBySlug<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       slug: string,
       query?: ContentQuery<M, K, I, F>,
     ): Promise<Result<M, K, I, F>> {
+      checkSegments({ model, slug });
       return getListContentBySlug(space, model, slug, params(query), { transport }) as Promise<any>;
     },
 
     /** The content of an `object` model, or its draft with `draftKey`. */
-    getObject<K extends ObjectModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
+    async getObject<K extends ObjectModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       query?: ContentQuery<M, K, I, F>,
     ): Promise<Result<M, K, I, F>> {
+      checkSegments({ model });
       return getObject(space, model, params(query), { transport }) as Promise<any>;
     },
   };

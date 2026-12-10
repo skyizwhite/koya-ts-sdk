@@ -64,3 +64,37 @@ export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise
   }
   return (json ?? text) as T;
 }
+
+// The path parameters' patterns in koya's OpenAPI document (test/paths.test.ts
+// holds them to it). A value outside its pattern is never one koya made, and it
+// may not stay in its path segment: `..`, `%2e%2e`, `/`, `?` and `#` would take
+// the request to another route.
+export const segments = {
+  space: /^[a-z][a-z0-9-]*$/,
+  model: /^[a-z][a-z0-9-]*$/,
+  id: /^[A-Za-z0-9_-]{1,64}$/,
+  slug: /^[a-z0-9]+(-[a-z0-9]+)*$/,
+};
+
+/**
+ * A client's space, checked when it is made: one koya never makes is a mistake
+ * in its options, not a content that is missing.
+ */
+export function checkSpace(space: string): string {
+  if (typeof space !== "string" || !segments.space.test(space)) {
+    throw new Error(`koya-ts-sdk: ${JSON.stringify(space)} is not a space name`);
+  }
+  return space;
+}
+
+/**
+ * Refuses, before anything is sent, a model, id or slug koya never makes, with
+ * the `404 not_found` the server gives for one that does not exist.
+ */
+export function checkSegments(values: { model?: string; id?: string; slug?: string }): void {
+  for (const [kind, value] of Object.entries(values) as ["model" | "id" | "slug", string][]) {
+    if (typeof value !== "string" || !segments[kind].test(value)) {
+      throw new KoyaError(404, "not_found", `There is no ${kind} ${JSON.stringify(value)}: koya makes none like it`);
+    }
+  }
+}

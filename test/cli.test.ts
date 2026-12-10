@@ -296,3 +296,9 @@ test("deploy is refused while contents do not fit, and force is not tried", asyn
     ["/admin/api/v1/me", "/admin/api/v1/fit/schema"],
   );
 });
+
+test("a space koya never makes is reported without a stack trace", async () => {
+  const { code, stderr } = await run("pull", "--space", "My-Site");
+  assert.equal(code, 1);
+  assert.equal(stderr, `koya: The space is not a space name koya makes: "My-Site"\n`);
+});
