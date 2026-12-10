@@ -1,10 +1,12 @@
-# Publishes koya-ts-sdk to npm when a v* tag is pushed. npm trusts this workflow
+# Publishes koya-ts-sdk to npm when a release tag vX.Y.Z is pushed; a prerelease
+# tag starts nothing, so it never becomes `latest`. npm trusts this workflow
 # (trusted publishing, OIDC), so no token is stored; it signs the provenance too.
+# Node 24's own npm 11 publishes through OIDC, so npm is not upgraded here.
 name: Publish
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: read
@@ -21,6 +23,5 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: The tag is the package's version
         run: test "${GITHUB_REF_NAME}" = "v$(node -p 'require("./package.json").version')"
-      - run: npm install -g npm@latest
       - run: npm ci
       - run: npm publish
