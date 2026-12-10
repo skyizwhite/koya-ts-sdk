@@ -48,7 +48,10 @@ anyone who loads it, and it reads only what is published. Keep draft keys on
 preview pages.
 
 `KoyaModels` is what `koya types` writes (below). Without it every model and
-field is accepted and every content is `{ [field: string]: unknown }`.
+field is accepted and every content is `{ [field: string]: unknown }`. A
+client exported from a project that emits declarations is given its type:
+`export const koya: Client<KoyaModels> = createClient<KoyaModels>({ ... })`
+(`AdminClient<KoyaModels>` for the admin client).
 
 A reference inside a custom field or a repeater's rows is included through it:
 `include: ["meta.author", "blocks.by"]` embeds `author` in `meta`, and `by` in
@@ -92,8 +95,9 @@ const admin = createAdminClient<KoyaModels>({
 });
 
 const [cover] = await admin.uploadMedia(new File([await openAsBlob("cover.png")], "cover.png"), { alt: "Cover" });
-const post = await admin.createListContent("blog", { title: "Hello", cover: cover!.id }); // a draft
-await admin.updateListContent("blog", post.id, { slug: null }); // null removes a key
+// a draft; the required fields are required in a draft too
+const post = await admin.createListContent("blog", { title: "Hello", slug: "hello", cover: cover!.id });
+await admin.updateListContent("blog", post.id, { cover: null }); // merged: null removes a field
 await admin.publishListContent("blog", post.id);
 
 await admin.updateObject("about", { body: "<p>Hi</p>" }); // an object model's content: no id
@@ -105,7 +109,7 @@ await admin.publishObject("about");
 | the key | `getMe()`: its space and the server version |
 | the schema | `getSchema()`, `planSchema(schema)`, `deploySchema(schema, { force })` |
 | a `list` model's contents, through their ids | `getList` (with `q`), `getListContent`, `getListContentBySlug`, `createListContent`, `updateListContent`, `publishListContent`, `unpublishListContent`, `discardListContentDraft`, `deleteListContent`, `getListContentDraftKey` |
-| an `object` model's content, through the model | `getObject`, `updateObject` (the first update makes it), `publishObject`, `unpublishObject`, `discardObjectDraft`, `getObjectDraftKey` |
+| an `object` model's content, through the model | `getObject`, `updateObject` (the first update makes it, so it gives the required fields), `publishObject`, `unpublishObject`, `discardObjectDraft`, `getObjectDraftKey` |
 | delivery keys | `listDeliveryKeys` (with the webhook secret), `createDeliveryKey(label)`, `deleteDeliveryKey(id)` |
 | media | `listMedia`, `getMedia`, `uploadMedia`, `updateMedia(id, { alt })`, `deleteMedia` |
 
@@ -186,6 +190,14 @@ and on the generated property.
 `Media[]` when delivered: a file that is gone drops out. A `boolean` field is
 optional whether it is `required` or not: koya leaves one that was never given
 out of the content, and it reads as `false`.
+
+What a release of koya-ts-sdk reads from `KoyaModels` stays the same through
+1.x: a file `koya types` wrote keeps working after an upgrade within the major
+version. Run `koya types` again after upgrading to type what the new release
+adds. How a model is laid out inside `KoyaModels` is the SDK's own: name a
+content's type with `Delivered<KoyaModels, "blog">` and the `<Name>Data` /
+`<Name>Fields` interfaces, and a helper generic over the models with
+`M extends ModelMap`.
 
 ```json
 {

@@ -23,6 +23,11 @@ export interface ModelShape {
   refs: Refs;
 }
 
+/**
+ * What `createClient` and `createAdminClient` take as their models: the
+ * `KoyaModels` that `koya types` writes satisfies it. How a model is laid out
+ * inside it is the SDK's own; a 1.x release reads what an earlier 1.x wrote.
+ */
 export type ModelMap = { [model: string]: ModelShape };
 
 /** Used when no generated types are passed: every model, any field. */

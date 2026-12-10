@@ -22,7 +22,8 @@ export interface ClientOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-export interface ContentQuery<M extends ModelMap, K extends keyof M, I extends string, F extends string> {
+/** What a delivery call reads besides its content: I are the `include` paths it takes, F the `fields`. */
+export interface ContentQuery<I extends string = string, F extends string = string> {
   /** Reference fields to embed, dotted for nesting: `["tags", "author.avatar"]`. */
   include?: readonly I[];
   /** Fields to keep in each content; the system fields are always kept. */
@@ -31,8 +32,8 @@ export interface ContentQuery<M extends ModelMap, K extends keyof M, I extends s
   draftKey?: string;
 }
 
-export interface ListQuery<M extends ModelMap, K extends keyof M, I extends string, F extends string>
-  extends Omit<ContentQuery<M, K, I, F>, "draftKey"> {
+export interface ListQuery<I extends string = string, F extends string = string> extends Omit<ContentQuery<I, F>, "draftKey"> {
+  /** At most 100: a larger one is taken as 100. Default 10. */
   limit?: number;
   offset?: number;
   /** Field names, `-` for descending: `["-publishedAt", "title"]`. */
@@ -57,7 +58,7 @@ function joined(value: string | readonly string[] | undefined): string | undefin
   return typeof value === "string" ? value : value.join(",");
 }
 
-function params(query: ListQuery<any, any, string, string> & { draftKey?: string } = {}): GetListParams & { draftKey?: string } {
+function params(query: ListQuery & { draftKey?: string } = {}): GetListParams & { draftKey?: string } {
   const out: GetListParams & { draftKey?: string } = {};
   if (query.limit !== undefined) out.limit = query.limit;
   if (query.offset !== undefined) out.offset = query.offset;
@@ -85,7 +86,7 @@ export function createClient<M extends ModelMap = AnyModels>(options: ClientOpti
     /** A page of published contents of a `list` model, newest published first by default. */
     async getList<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
-      query?: ListQuery<M, K, I, F>,
+      query?: ListQuery<I, F>,
     ): Promise<ContentList<Result<M, K, I, F>>> {
       checkSegments({ model });
       return getList(space, model, params(query), { transport }) as Promise<any>;
@@ -95,7 +96,7 @@ export function createClient<M extends ModelMap = AnyModels>(options: ClientOpti
     async getListContent<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       id: string,
-      query?: ContentQuery<M, K, I, F>,
+      query?: ContentQuery<I, F>,
     ): Promise<Result<M, K, I, F>> {
       checkSegments({ model, id });
       return getListContent(space, model, id, params(query), { transport }) as Promise<any>;
@@ -105,7 +106,7 @@ export function createClient<M extends ModelMap = AnyModels>(options: ClientOpti
     async getListContentBySlug<K extends ListModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
       slug: string,
-      query?: ContentQuery<M, K, I, F>,
+      query?: ContentQuery<I, F>,
     ): Promise<Result<M, K, I, F>> {
       checkSegments({ model, slug });
       return getListContentBySlug(space, model, slug, params(query), { transport }) as Promise<any>;
@@ -114,7 +115,7 @@ export function createClient<M extends ModelMap = AnyModels>(options: ClientOpti
     /** The content of an `object` model, or its draft with `draftKey`. */
     async getObject<K extends ObjectModels<M>, const I extends IncludePath<M, K> = never, const F extends FieldName<M, K> = never>(
       model: K,
-      query?: ContentQuery<M, K, I, F>,
+      query?: ContentQuery<I, F>,
     ): Promise<Result<M, K, I, F>> {
       checkSegments({ model });
       return getObject(space, model, params(query), { transport }) as Promise<any>;

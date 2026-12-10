@@ -13,16 +13,25 @@ export type {
   PublishOptions,
 } from "./admin.ts";
 export { defineConfig, defineSchema } from "./config.ts";
-export type { Config } from "./config.ts";
+export type { Config, CustomField, CustomFieldMember } from "./config.ts";
 export { generateTypes } from "./typegen.ts";
+export type { GenerateTypesOptions } from "./typegen.ts";
 export { KoyaError } from "./http.ts";
-export type * from "./models.ts";
+// the types a user writes, and those the clients' types are written in
+export type { Delivered, FieldName, IncludePath, ListModels, ModelMap, ObjectModels, Selected, SystemFields } from "./models.ts";
 export type {
   Change,
-  CustomField,
+  CreatedDeliveryKey,
+  DeletedResponse as Deleted,
   DeliveryKey,
+  DeliveryKeys,
+  DeployResult,
   Field,
+  Me,
   Media,
+  MediaList,
+  MediaWithReferences,
+  Misfit,
   Model,
   Plan,
   Schema,

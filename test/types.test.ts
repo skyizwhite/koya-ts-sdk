@@ -1,6 +1,24 @@
 // Type-level checks: `npm run typecheck` fails when one of these stops holding.
 import { test } from "node:test";
-import type { AdminClient, Client, Delivered, Media } from "../src/index.ts";
+import type * as sdk from "../src/index.ts";
+import type {
+  AdminClient,
+  Client,
+  ContentQuery,
+  CreatedDeliveryKey,
+  CustomField,
+  Deleted,
+  Delivered,
+  DeliveryKeys,
+  DeployResult,
+  ListQuery,
+  Me,
+  Media,
+  MediaList,
+  MediaWithReferences,
+  Misfit,
+} from "../src/index.ts";
+import { defineSchema } from "../src/index.ts";
 import type { KoyaModels } from "./fixtures/koya.gen.ts";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -85,7 +103,26 @@ async function adminCalls() {
   // @ts-expect-error nor reached by a slug
   admin.getListContentBySlug("site-settings", "x");
   // @ts-expect-error the server makes a content's id
-  admin.createListContent("blog", { title: "x" }, { id: "x" });
+  admin.createListContent("blog", { title: "x", blocks: [{ fieldId: "heading", text: "Hi" }] }, { id: "x" });
+  // a required field is required in a draft too
+  // @ts-expect-error blocks is required
+  admin.createListContent("blog", { title: "x" });
+  // @ts-expect-error and is not removed with null
+  admin.createListContent("blog", { title: "x", blocks: null });
+  admin.createListContent("blog", { title: "x", blocks: [{ fieldId: "heading", text: "Hi" }], slug: null });
+  // publishing data replaces the published data whole, so it is held to required too
+  // @ts-expect-error title is required
+  admin.publishListContent("blog", "id", { data: { blocks: [{ fieldId: "heading", text: "Hi" }] } });
+  admin.publishListContent("blog", "id", { data: { title: "x", blocks: [{ fieldId: "heading", text: "Hi" }] } });
+  // an update is merged: any field may be left out
+  admin.updateListContent("blog", "id", { slug: null });
+
+  expect<Equal<Awaited<ReturnType<typeof admin.getMe>>, Me>>();
+  expect<Equal<Awaited<ReturnType<typeof admin.deploySchema>>, DeployResult>>();
+  expect<Equal<Awaited<ReturnType<typeof admin.getMedia>>, MediaWithReferences>>();
+  expect<Equal<Awaited<ReturnType<typeof admin.listMedia>>, MediaList>>();
+  expect<Equal<Awaited<ReturnType<typeof admin.listDeliveryKeys>>, DeliveryKeys>>();
+  expect<Equal<Awaited<ReturnType<typeof admin.createDeliveryKey>>, CreatedDeliveryKey>>();
 }
 void adminCalls;
 
@@ -98,5 +135,45 @@ async function untypedCalls() {
   await untyped.getObject("settings");
 }
 void untypedCalls;
+
+// the query types take what the calls are typed by, with defaults
+const query: ListQuery = { include: ["anything"], fields: ["x"], limit: 1 };
+const one: ContentQuery<"tags", "title"> = { include: ["tags"], fields: ["title"], draftKey: "dk" };
+void query;
+void one;
+// the answers' types are exported by name
+expect<Equal<Misfit["version"], "draft" | "published">>();
+expect<Equal<Awaited<ReturnType<typeof admin.deleteMedia>>, Deleted>>();
+
+// only the types a user writes are exported; the shape koya types writes stays the SDK's own
+// @ts-expect-error
+type _ModelShape = sdk.ModelShape;
+// @ts-expect-error
+type _RefShape = sdk.RefShape;
+// @ts-expect-error
+type _Refs = sdk.Refs;
+
+// a custom field's fields are not slug, custom or repeater, and are neither unique nor renamed
+defineSchema({
+  models: [],
+  customFields: [
+    { name: "seo", fields: [{ name: "title", type: "text", maxLength: 60 }, { name: "image", type: "media" }] },
+    // @ts-expect-error slug
+    { name: "a", fields: [{ name: "s", type: "slug" }] },
+    // @ts-expect-error custom
+    { name: "b", fields: [{ name: "c", type: "custom", customField: "seo" }] },
+    // @ts-expect-error repeater
+    { name: "c", fields: [{ name: "r", type: "repeater", customFields: ["seo"] }] },
+    // @ts-expect-error unique
+    { name: "d", fields: [{ name: "t", type: "text", unique: true }] },
+    { name: "f", fields: [{ name: "t", type: "text", unique: false }] },
+    // @ts-expect-error unique is a text field's option only
+    { name: "g", fields: [{ name: "t", type: "textarea", unique: false }] },
+    // @ts-expect-error was
+    { name: "e", fields: [{ name: "t", type: "text", was: "old" }] },
+  ],
+});
+const seo: CustomField = { name: "seo", fields: [{ name: "title", type: "text" }] };
+void seo;
 
 test("types hold (checked by tsc)", () => {});
