@@ -21,7 +21,7 @@ export class KoyaError extends Error {
   readonly code: string;
   readonly details: ValidationProblem[] | Change[] | undefined;
 
-  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[], options?: ErrorOptions) {
+  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[], options?: { cause?: unknown }) {
     super(message, options);
     this.name = "KoyaError";
     this.status = status;
