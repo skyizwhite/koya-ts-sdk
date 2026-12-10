@@ -10,6 +10,7 @@ export type {
   CreateOptions,
   DataInput,
   DeployOptions,
+  MediaQuery,
   PublishOptions,
 } from "./admin.ts";
 export { defineConfig, defineSchema } from "./config.ts";

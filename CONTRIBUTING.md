@@ -7,7 +7,7 @@ then run commands where mise is activated, or prefix them with `mise exec --`.
 
 ```sh
 npm install
-npm run openapi:sync [-- 0.27.2 | ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts; default: koya's latest release
+npm run openapi:sync [-- 0.27.2 | ../koya/docs/openapi.yaml]   # also src/generated/koya-version.ts and the README; default: koya's latest release
 npm run generate    # openapi/koya.yaml -> src/generated/koya.ts (orval)
 npm test
 npm run typecheck   # also checks the type-level tests in test/types.test.ts
