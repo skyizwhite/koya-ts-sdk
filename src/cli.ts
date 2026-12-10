@@ -98,6 +98,24 @@ function serverUrl(config: Config): string {
   return url;
 }
 
+interface Version {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: boolean;
+}
+
+function parseVersion(text: string): Version | undefined {
+  const match = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.exec(text);
+  if (!match) return undefined;
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), prerelease: match[4] !== undefined };
+}
+
+// a prerelease comes before its release; two prereleases of one release are not told apart
+function compareVersions(a: Version, b: Version): number {
+  return a.major - b.major || a.minor - b.minor || a.patch - b.patch || Number(!a.prerelease) - Number(!b.prerelease);
+}
+
 async function connect(config: Config, space: string | undefined) {
   const client = admin(config, space);
   const url = serverUrl(config);
@@ -112,10 +130,10 @@ async function connect(config: Config, space: string | undefined) {
     throw e;
   });
   const version = typeof me === "object" && me !== null ? (me as { version?: unknown }).version : undefined;
-  if (typeof version !== "string" || !/^\d+\.\d+\.\d+/.test(version)) throw notKoya();
-  const [major, minor, patch] = version.split(".").map(Number) as [number, number, number];
-  const [madeMajor, madeMinor, madePatch] = koyaVersion.split(".").map(Number) as [number, number, number];
-  if (major !== madeMajor || minor < madeMinor || (minor === madeMinor && patch < madePatch)) {
+  const server = typeof version === "string" ? parseVersion(version) : undefined;
+  if (!server) throw notKoya();
+  const made = parseVersion(koyaVersion)!;
+  if (server.major !== made.major || compareVersions(server, made) < 0) {
     console.error(
       `koya: warning: the server is koya ${version}, and this koya-ts-sdk is made for koya ${koyaVersion} and its later releases of the same major version`,
     );

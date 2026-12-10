@@ -21,8 +21,8 @@ export class KoyaError extends Error {
   readonly code: string;
   readonly details: ValidationProblem[] | Change[] | undefined;
 
-  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[]) {
-    super(message);
+  constructor(status: number, code: string, message: string, details?: ValidationProblem[] | Change[], options?: ErrorOptions) {
+    super(message, options);
     this.name = "KoyaError";
     this.status = status;
     this.code = code;
@@ -58,13 +58,17 @@ export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise
   const response = await fetch(transport.baseUrl.replace(/\/+$/, "") + path, { ...request, headers });
   const text = await response.text();
   const type = response.headers.get("content-type") ?? "";
+  const isJson = /^application\/json\s*(;|$)/i.test(type);
   let json: unknown;
   let parsed = false;
-  if (type.includes("application/json") && text) {
+  let parseError: unknown;
+  if (isJson && text) {
     try {
       json = JSON.parse(text);
       parsed = true;
-    } catch {}
+    } catch (e) {
+      parseError = e;
+    }
   }
 
   if (!response.ok) {
@@ -75,8 +79,9 @@ export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise
   }
   // every answer koya gives is JSON: anything else is from something that is not koya
   if (!parsed) {
-    const what = !type.includes("application/json") ? `it is ${type || "of no content type"}` : text ? "it does not parse" : "it is empty";
-    throw new KoyaError(response.status, "not_json", `The answer to ${path.split("?")[0]} is not JSON: ${what}`);
+    const what = !isJson ? `it is ${type || "of no content type"}` : text ? "it does not parse" : "it is empty";
+    const message = `The answer to ${path.split("?")[0]} is not JSON: ${what}`;
+    throw new KoyaError(response.status, "not_json", message, undefined, parseError === undefined ? undefined : { cause: parseError });
   }
   return json as T;
 }

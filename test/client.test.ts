@@ -85,9 +85,23 @@ test("a 2xx answer that is not JSON is a KoyaError not_json, not a string or a S
       assert.equal(e.code, "not_json");
       assert.match(e.message, /^The answer to \/api\/v1\/website\/lists\/blog is not JSON: /);
       assert.match(e.message, reason);
+      assert.equal("cause" in e, reason.source.includes("parse"), "a cause only from the parser");
       return true;
     });
   }
+});
+
+test("a JSON content type is recognised whatever its case; broken JSON keeps the parser's error as the cause", async () => {
+  const upper = createClient({
+    ...options,
+    fetch: (async () => new Response('{"id": "a"}', { headers: { "content-type": "Application/JSON; charset=UTF-8" } })) as typeof globalThis.fetch,
+  });
+  assert.equal((await upper.getListContent("blog", "a")).id, "a");
+  const broken = createClient({
+    ...options,
+    fetch: (async () => new Response('{"id": ', { headers: { "content-type": "application/json" } })) as typeof globalThis.fetch,
+  });
+  await assert.rejects(broken.getListContent("blog", "a"), (e: unknown) => e instanceof KoyaError && e.cause instanceof SyntaxError);
 });
 
 test("an error answer whose JSON is broken is still a KoyaError", async () => {

@@ -246,6 +246,9 @@ test("a server older than the koya this SDK is made for, or of another major ver
     [`${major}.${minor + 1}.0`, false],
     [older, true],
     [`${major + 1}.0.0`, true],
+    // a prerelease comes before its release
+    [`${koyaVersion}-rc.1`, true],
+    [`${major}.${minor}.${patch + 1}-rc.1`, false],
   ];
   try {
     for (const [version, warned] of cases) {
@@ -316,6 +319,7 @@ test("an answer to /me that koya does not give is reported in one line; koya's o
     [200, "text/html", "<!doctype html><title>Welcome</title>", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
     [200, "application/json", "{}", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
     [200, "application/json", "null", (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
+    [200, "application/json", '{"version": "1.2.3abc"}', (url) => `${url} is not a koya server: it does not answer /admin/api/v1/me as koya does`],
     [
       404,
       "text/html",
