@@ -9,6 +9,7 @@ self-hosted headless CMS:
 - **A `koya` CLI** — `plan`, `deploy`, `pull` and `types`, to run from npm scripts.
 
 ESM, nothing at runtime but `fetch`: Node 22.18+, Deno, Bun, edge runtimes.
+Its types need TypeScript 5.0+.
 
 It works with koya 0.27.0 and its later releases of the same major version. A
 koya release whose site needs a newer koya-ts-sdk says so in its notes.
