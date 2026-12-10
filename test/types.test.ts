@@ -182,7 +182,8 @@ const seo: CustomField = { name: "seo", fields: [{ name: "title", type: "text" }
 void seo;
 
 // the hand-written queries take what the API does: a sync that changes its parameters fails here
-expect<Equal<keyof MediaQuery, keyof ListMediaParams>>();
+// (AdminListQuery also takes `orders` as an array, so only its names are held to the API's)
+expect<Equal<MediaQuery, ListMediaParams>>();
 expect<Equal<keyof AdminListQuery, keyof GetAdminListParams>>();
 
 test("types hold (checked by tsc)", () => {});
