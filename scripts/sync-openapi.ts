@@ -1,6 +1,6 @@
 // Copies koya's OpenAPI document into openapi/koya.yaml, which `npm run generate`
 // reads, and its koya version into src/generated/koya-version.ts, which the CLI
-// compares with the server's. The source is the first argument: a koya release
+// compares with the server's, and into the README. The source is the first argument: a koya release
 // (`0.27.2` or `v0.27.2`), whose tag is read on GitHub, or a path or a URL; by
 // default koya's latest release. A release's document names that release's version.
 import { readFile, writeFile } from "node:fs/promises";
@@ -40,4 +40,10 @@ if (tag && `v${version}` !== tag) throw new Error(`${source} names koya ${versio
 
 await writeFile(new URL("../openapi/koya.yaml", import.meta.url), text);
 await writeFile(new URL("../src/generated/koya-version.ts", import.meta.url), `export const koyaVersion = ${JSON.stringify(version)};\n`);
-console.log(`openapi/koya.yaml, src/generated/koya-version.ts <- ${source} (koya ${version})`);
+// the README names the same koya as the CLI's version check (test/readme.test.ts)
+const readme = new URL("../README.md", import.meta.url);
+const said = /It works with koya \d+\.\d+\.\d+ /;
+const before = await readFile(readme, "utf8");
+if (!said.test(before)) throw new Error("README.md does not say which koya it works with");
+await writeFile(readme, before.replace(said, `It works with koya ${version} `));
+console.log(`openapi/koya.yaml, src/generated/koya-version.ts, README.md <- ${source} (koya ${version})`);

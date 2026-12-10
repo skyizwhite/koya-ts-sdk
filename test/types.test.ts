@@ -19,6 +19,8 @@ import type {
   Misfit,
 } from "../src/index.ts";
 import { defineSchema } from "../src/index.ts";
+import type { GetAdminListParams, ListMediaParams } from "../src/generated/koya.ts";
+import type { AdminListQuery, MediaQuery } from "../src/index.ts";
 import type { KoyaModels } from "./fixtures/koya.gen.ts";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -178,5 +180,9 @@ defineSchema({
 });
 const seo: CustomField = { name: "seo", fields: [{ name: "title", type: "text" }] };
 void seo;
+
+// the hand-written queries take what the API does: a sync that changes its parameters fails here
+expect<Equal<keyof MediaQuery, keyof ListMediaParams>>();
+expect<Equal<keyof AdminListQuery, keyof GetAdminListParams>>();
 
 test("types hold (checked by tsc)", () => {});

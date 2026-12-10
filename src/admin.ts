@@ -32,7 +32,6 @@ import type {
   AdminContent as RawAdminContent,
   ContentData,
   GetAdminListParams,
-  ListMediaParams,
   PublishContent,
   Schema,
 } from "./generated/koya.ts";
@@ -102,8 +101,13 @@ export interface PublishOptions<Data> {
   publishedAt?: string;
 }
 
-/** What `listMedia` takes: `q` matches file names; `limit` is at most 100 (a larger one is taken as 100), default 10. */
-export type MediaQuery = ListMediaParams;
+export interface MediaQuery {
+  /** Matches file names. */
+  q?: string;
+  /** At most 100: a larger one is taken as 100. Default 10. */
+  limit?: number;
+  offset?: number;
+}
 
 export interface DeployOptions {
   /** Apply destructive changes too. Without it they are refused with `409 destructive_changes`. */
@@ -253,8 +257,8 @@ export function createAdminClient<M extends ModelMap = AnyModels>(options: Admin
       return getMedia(space, id, init);
     },
     /**
-     * Stores one file or several, in order, with `alt` given to all of them; none is refused
-     * with `400 bad_request`. PNG, JPEG, GIF or WebP, told by the file's first bytes, up to 20 MB
+     * Stores one file or several, in order, with `alt` given to all of them; an empty list is
+     * refused with a 400. PNG, JPEG, GIF or WebP, told by the file's first bytes, up to 20 MB
      * each and 20 MB together: more is refused with `413 too_large`, an empty file with
      * `422 empty_file`, another type with `422 unsupported_type`. A Blob is stored as `blob`:
      * give a `File` for its name, in Node `new File([await fs.openAsBlob(path)], "cover.png")`.
