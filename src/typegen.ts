@@ -104,7 +104,7 @@ function refs(fields: Field[], customFields: Map<string, CustomField>): string[]
 
 function modelEntry(model: Model, customFields: Map<string, CustomField>): string {
   const name = typeName(model.name);
-  const entries = model.kind === "inquiry" ? [] : refs(model.fields ?? [], customFields);
+  const entries = refs(model.fields ?? [], customFields);
   return [
     `  ${JSON.stringify(model.name)}: {`,
     `    kind: ${JSON.stringify(model.kind)};`,
@@ -131,8 +131,10 @@ export interface GenerateTypesOptions {
 
 /**
  * TypeScript declarations for a schema, as `koya types` writes them: per model
- * `<Name>Data` and `<Name>Fields`, the same pair per custom field a model
- * uses, and `KoyaModels`, which `createClient` and `createAdminClient` take.
+ * `<Name>Data` and `<Name>Fields` (an inquiry model's `<Name>Data` alone, what
+ * a form sends), the same pair per custom field a model uses, and
+ * `KoyaModels`, which `createClient`, `createInquiryClient` and
+ * `createAdminClient` take.
  */
 export function generateTypes(schema: Schema, { from = "koya-ts-sdk" }: GenerateTypesOptions = {}): string {
   const models = schema.models ?? [];

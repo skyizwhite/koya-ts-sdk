@@ -18,13 +18,6 @@ test("submit posts the data to the inquiry model with the inquiry key and gives 
   assert.deepEqual(JSON.parse(String(call?.body)), { data: { name: "Ann", email: "ann@example.com", message: "Hello" } });
 });
 
-test("a model koya never makes is refused before anything is sent", async () => {
-  const { fetch, calls } = mockFetch();
-  const client = createInquiryClient({ ...options, fetch });
-  await assert.rejects(client.submit("../contact", {}), (e: unknown) => e instanceof KoyaError && e.status === 404);
-  assert.equal(calls.length, 0);
-});
-
 test("an inquiry the server refuses is a KoyaError with its problems", async () => {
   const problem = { field: "email", code: "required", message: "email is required" };
   const { fetch } = mockFetch({ status: 422, body: { error: { code: "validation_failed", message: "invalid", details: [problem] } } });

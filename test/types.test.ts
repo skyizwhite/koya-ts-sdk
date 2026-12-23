@@ -198,6 +198,8 @@ defineSchema({
     { name: "g", fields: [{ name: "t", type: "textarea", unique: false }] },
     // @ts-expect-error was
     { name: "e", fields: [{ name: "t", type: "text", was: "old" }] },
+    // @ts-expect-error internal is an inquiry model's own fields' only
+    { name: "h", fields: [{ name: "t", type: "text", internal: true }] },
   ],
 });
 const seo: CustomField = { name: "seo", fields: [{ name: "title", type: "text" }] };

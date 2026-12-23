@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { segments } from "../src/http.ts";
-import { createAdminClient, createClient, KoyaError } from "../src/index.ts";
+import { createAdminClient, createClient, createInquiryClient, KoyaError } from "../src/index.ts";
 import { mockFetch } from "./support.ts";
 
 const notFound = (e: unknown) => e instanceof KoyaError && e.status === 404 && e.code === "not_found";
@@ -39,7 +39,15 @@ test("a client for a space koya never makes is not made", () => {
   for (const space of badNames) {
     assert.throws(() => createClient({ baseUrl: "https://cms.example.com", space, deliveryKey: "koya_d" }), /is not a space name/, space);
     assert.throws(() => createAdminClient({ baseUrl: "https://cms.example.com", space, managementKey: "koya_mgmt_x" }), /is not a space name/, space);
+    assert.throws(() => createInquiryClient({ baseUrl: "https://cms.example.com", space, inquiryKey: "koya_inq_x" }), /is not a space name/, space);
   }
+});
+
+test("an inquiry sent to a model koya never makes is refused as not found, unsent", async () => {
+  const { fetch, calls } = mockFetch();
+  const inquiries = createInquiryClient({ baseUrl: "https://cms.example.com", space: "website", inquiryKey: "koya_inq_x", fetch });
+  for (const model of badNames) await assert.rejects(inquiries.submit(model, {}), notFound, model);
+  assert.equal(calls.length, 0);
 });
 
 test("an admin call with an id, slug or model koya never makes is refused as not found, unsent", async () => {

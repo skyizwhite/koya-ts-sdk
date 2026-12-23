@@ -24,7 +24,7 @@ export interface ModelShape {
 }
 
 /**
- * What `createClient` and `createAdminClient` take as their models: the
+ * What `createClient`, `createInquiryClient` and `createAdminClient` take as their models: the
  * `KoyaModels` that `koya types` writes satisfies it. How a model is laid out
  * inside it is the SDK's own; a 1.x release reads what an earlier 1.x wrote.
  */
@@ -57,7 +57,7 @@ export type ObjectModels<M extends ModelMap> = { [K in keyof M]: "object" extend
 export type InquiryModels<M extends ModelMap> = { [K in keyof M]: "inquiry" extends M[K]["kind"] ? K : never }[keyof M] & string;
 
 /** What a form sends to inquiry model K: its fields but the `internal` ones. */
-export type InquiryData<M extends ModelMap, K extends keyof M> = Untyped<M> extends true ? { [field: string]: unknown } : M[K]["data"];
+export type InquiryData<M extends ModelMap, K extends keyof M> = M[K]["data"];
 
 // D is the number of levels left after this one; the server embeds three at most
 type Prev = [never, 0, 1, 2];

@@ -165,7 +165,8 @@ function printChanges(changes: readonly Change[]) {
     console.log(change.destructive ? change.description : `  ${change.description}`);
     for (const misfit of change.misfits ?? []) {
       const name = misfit.label === misfit.id ? misfit.id : `${misfit.label} (${misfit.id})`;
-      console.log(`    ${name} ${misfit.field} (${misfit.version}): ${misfit.message}`);
+      const version = misfit.version ? ` (${misfit.version})` : "";
+      console.log(`    ${name} ${misfit.field}${version}: ${misfit.message}`);
     }
   }
 }
@@ -187,9 +188,9 @@ async function deploy(client: ReturnType<typeof admin>, schema: Schema, force: b
     return 0;
   } catch (e) {
     if (e instanceof KoyaError && e.code === "contents_do_not_fit") {
-      console.log("The deploy is refused: these contents do not fit it yet:");
+      console.log("The deploy is refused: what is stored does not fit it yet:");
       printChanges((e.details ?? []) as Change[]);
-      console.error("Nothing deployed; change them first.");
+      console.error("Nothing deployed; change what is listed first.");
       return 1;
     }
     if (!(e instanceof KoyaError && e.code === "destructive_changes")) throw e;
