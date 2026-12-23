@@ -229,7 +229,7 @@ major version; run `koya types` again to type what the new release adds.
 
 | Command | |
 |---|---|
-| `koya plan` | what `deploy` would change; `!` marks a destructive change, and the contents a tightened option would leave out of fit are listed under it |
+| `koya plan` | what `deploy` would change; `!` marks a destructive change, and the contents or inquiries a change would leave out of fit are listed under it |
 | `koya deploy` | deploys the schema. Destructive changes are asked about on a terminal and refused elsewhere, unless `--force`; while stored contents or inquiries do not fit, it is refused whatever `--force` says |
 | `koya pull [-o file]` | the deployed schema as JSON |
 | `koya types [--from config\|server\|file.json] [-o file]` | writes `KoyaModels` and a `<Name>Data` / `<Name>Fields` pair per model and per custom field a model uses; an `inquiry` model has its `<Name>Data` alone, what a form sends |
