@@ -9,14 +9,14 @@ import type {
   Webhook,
 } from "./generated/koya.ts";
 
-// each member of a union without `was`, and with `unique` at most false where it has `unique`
+// each member of a union without `was` or `internal`, and with `unique` at most false where it has `unique`
 type Inside<T> = T extends { unique?: unknown }
-  ? Omit<T, "unique" | "was"> & { unique?: false; was?: never }
+  ? Omit<T, "unique" | "was" | "internal"> & { unique?: false; was?: never; internal?: never }
   : T extends unknown
-    ? Omit<T, "was"> & { was?: never }
+    ? Omit<T, "was" | "internal"> & { was?: never; internal?: never }
     : never;
 
-/** A field inside a custom field: any type but `slug`, `custom` and `repeater`, neither `unique` nor renamed with `was`. */
+/** A field inside a custom field: any type but `slug`, `custom` and `repeater`, neither `unique`, `internal` nor renamed with `was`. */
 export type CustomFieldMember = Inside<Exclude<Field, SlugField | CustomFieldField | RepeaterField>>;
 
 /**

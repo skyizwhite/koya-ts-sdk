@@ -5,13 +5,15 @@ self-hosted headless CMS:
 
 - **Delivery API** — `getList` / `getListContent` / `getListContentBySlug` /
   `getObject`, typed by model, `include` and `fields` included.
+- **Inquiries** — `submit` what a site's form receives to an `inquiry` model,
+  from the site's server, with an inquiry key.
 - **Admin API** — schema, contents, delivery keys and media, with a management key.
 - **A `koya` CLI** — `plan`, `deploy`, `pull` and `types`, to run from npm scripts.
 
 ESM, nothing at runtime but `fetch`: Node 22.18+, Deno, Bun, edge runtimes.
 Its types need TypeScript 5.0+.
 
-It works with koya 1.0.0 and its later releases of the same major version. A
+It works with koya 1.2.0 and its later releases of the same major version. A
 koya release whose site needs a newer koya-ts-sdk says so in its notes.
 
 ```sh
@@ -75,6 +77,34 @@ and `details`. An error answer that is not koya's (from a proxy, say) has the
 code `http_error`, and a 2xx answer that is not JSON `not_json`. A model, id or
 slug that cannot exist is refused as `404 not_found` without a request, so a
 slug from a URL can be passed as it is.
+
+## Sending an inquiry
+
+An `inquiry` model keeps what a site's form sends, for the owner to read and
+follow up in koya's admin UI. The site's server receives the form and sends it
+on:
+
+```ts
+import { createInquiryClient } from "koya-ts-sdk";
+
+const inquiries = createInquiryClient<KoyaModels>({
+  baseUrl: "https://cms.example.com",
+  space: "website",
+  inquiryKey: process.env.KOYA_INQUIRY_KEY!,
+});
+
+const { id } = await inquiries.submit("contact", { name, email, message });
+```
+
+The inquiry key, made on the space's Keys page, only sends inquiries, but
+anyone who has it can: keep it on the server, and put the site's own spam
+protection in front of the form. `submit` takes the model's fields but its
+`internal` ones, which the owner fills in on the admin UI; a value that does
+not fit is refused as `422 validation_failed`, with each problem in `details`.
+What an inquiry model takes is in koya's
+[schema.md](https://github.com/skyizwhite/koya/blob/master/docs/schema.md#inquiry-model),
+and what keeping visitors' data asks of whoever runs koya in its
+[operations.md](https://github.com/skyizwhite/koya/blob/master/docs/operations.md#personal-data).
 
 ## Managing content
 
@@ -199,10 +229,10 @@ major version; run `koya types` again to type what the new release adds.
 
 | Command | |
 |---|---|
-| `koya plan` | what `deploy` would change; `!` marks a destructive change, and the contents a tightened option would leave out of fit are listed under it |
-| `koya deploy` | deploys the schema. Destructive changes are asked about on a terminal and refused elsewhere, unless `--force`; while stored contents do not fit, it is refused whatever `--force` says |
+| `koya plan` | what `deploy` would change; `!` marks a destructive change, and the contents or inquiries a change would leave out of fit are listed under it |
+| `koya deploy` | deploys the schema. Destructive changes are asked about on a terminal and refused elsewhere, unless `--force`; while stored contents or inquiries do not fit, it is refused whatever `--force` says |
 | `koya pull [-o file]` | the deployed schema as JSON |
-| `koya types [--from config\|server\|file.json] [-o file]` | writes `KoyaModels` and a `<Name>Data` / `<Name>Fields` pair per model and per custom field a model uses |
+| `koya types [--from config\|server\|file.json] [-o file]` | writes `KoyaModels` and a `<Name>Data` / `<Name>Fields` pair per model and per custom field a model uses; an `inquiry` model has its `<Name>Data` alone, what a form sends |
 
 `types` reads the config's schema when it has one, the server's otherwise — so a
 project whose schema lives elsewhere (a Lisp site, say) can still type its content.

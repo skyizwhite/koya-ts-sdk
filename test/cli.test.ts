@@ -24,6 +24,13 @@ const tightened = {
     { id: "t2", label: "t2", field: "name", version: "published", message: "is required" },
   ],
 };
+const statuses = {
+  op: "change_statuses",
+  path: "contact.statuses",
+  destructive: false,
+  description: "~ contact.statuses, 1 inquiry does not fit",
+  misfits: [{ id: "i1", label: "a@example.com", field: "status", message: "is at a status taken away" }],
+};
 let serverVersion = koyaVersion;
 const requests: Array<{ method: string; url: string; auth: string | undefined; body: string }> = [];
 
@@ -48,7 +55,7 @@ const server = createServer(async (req, res) => {
     return send(200, { applied: [destructive], schema: JSON.parse(body) });
   }
   if (req.method === "POST" && req.url === "/admin/api/v1/fit/schema/plan") {
-    return send(200, { changes: [tightened], destructive: false });
+    return send(200, { changes: [tightened, statuses], destructive: false });
   }
   if (req.method === "PUT" && req.url?.startsWith("/admin/api/v1/fit/schema")) {
     return send(409, { error: { code: "contents_do_not_fit", message: "Some contents do not fit", details: [tightened] } });
@@ -294,13 +301,14 @@ test("plan lists the contents a tightened option would leave out of fit", async 
   assert.match(stdout, /2 contents do not fit/);
   assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m, "a misfit is named by its label and id");
   assert.match(stdout, /^ {4}t2 name \(published\): is required$/m, "and by its id alone when its label is its id");
+  assert.match(stdout, /^ {4}a@example\.com \(i1\) status: is at a status taken away$/m, "an inquiry's misfit has no version");
 });
 
 test("deploy is refused while contents do not fit, and force is not tried", async () => {
   requests.length = 0;
   const { code, stdout } = await run("deploy", "--space", "fit");
   assert.equal(code, 1);
-  assert.match(stdout, /do not fit/);
+  assert.match(stdout, /^The deploy is refused/m);
   assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m);
   assert.deepEqual(
     requests.map((r) => r.url),

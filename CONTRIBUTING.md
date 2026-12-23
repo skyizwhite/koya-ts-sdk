@@ -15,8 +15,8 @@ npm run build
 ```
 
 `src/generated/` is generated from koya's OpenAPI document and checked in; the
-hand-written layer over it is `client.ts`, `admin.ts`, `models.ts`, `typegen.ts`
-and `cli.ts`. Every generated call goes through `koyaFetch` in `http.ts`, which
+hand-written layer over it is `client.ts`, `inquiry.ts`, `admin.ts`, `models.ts`,
+`typegen.ts` and `cli.ts`. Every generated call goes through `koyaFetch` in `http.ts`, which
 adds the key the path needs and turns error answers, and answers that are not
 JSON, into `KoyaError`.
 

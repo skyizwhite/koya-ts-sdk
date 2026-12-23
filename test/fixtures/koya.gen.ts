@@ -68,6 +68,14 @@ export interface SiteSettingsFields {
   postsPerPage?: number | null;
 }
 
+/** `contact` as a form sends it: its fields but the internal ones. */
+export interface ContactData {
+  name: string;
+  email: string;
+  topic?: "work" | "other" | null;
+  message: string;
+}
+
 /** The custom field `seo` as stored: media and references are ids. */
 export interface SeoData {
   title?: string | null;
@@ -129,6 +137,12 @@ export type KoyaModels = {
     kind: "object";
     data: SiteSettingsData;
     fields: SiteSettingsFields;
+    refs: {};
+  };
+  "contact": {
+    kind: "inquiry";
+    data: ContactData;
+    fields: {};
     refs: {};
   };
 };
