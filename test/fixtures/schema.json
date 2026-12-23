@@ -36,6 +36,18 @@
         { "name": "maintenance", "type": "boolean", "required": true, "default": false },
         { "name": "postsPerPage", "type": "number", "integer": true, "min": 1 }
       ]
+    },
+    {
+      "name": "contact",
+      "kind": "inquiry",
+      "statuses": [{ "name": "New" }, { "name": "Closed", "archived": true }],
+      "fields": [
+        { "name": "name", "type": "text", "required": true },
+        { "name": "email", "type": "text", "required": true },
+        { "name": "topic", "type": "select", "options": ["work", "other"] },
+        { "name": "message", "type": "textarea", "required": true },
+        { "name": "assignee", "type": "text", "internal": true }
+      ]
     }
   ],
   "customFields": [

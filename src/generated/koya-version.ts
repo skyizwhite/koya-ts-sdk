@@ -1,1 +1,1 @@
-export const koyaVersion = "1.0.0";
+export const koyaVersion = "1.2.0";

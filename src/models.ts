@@ -17,7 +17,7 @@ export interface Refs {
  * reference which model, those inside a custom field or a repeater's rows included.
  */
 export interface ModelShape {
-  kind: "list" | "object";
+  kind: "list" | "object" | "inquiry";
   data: object;
   fields: object;
   refs: Refs;
@@ -33,7 +33,7 @@ export type ModelMap = { [model: string]: ModelShape };
 /** Used when no generated types are passed: every model, any field. */
 export interface AnyModels {
   [model: string]: {
-    kind: "list" | "object";
+    kind: "list" | "object" | "inquiry";
     data: { [field: string]: unknown };
     fields: { [field: string]: unknown };
     refs: {};
@@ -54,6 +54,10 @@ export interface SystemFields {
 
 export type ListModels<M extends ModelMap> = { [K in keyof M]: "list" extends M[K]["kind"] ? K : never }[keyof M] & string;
 export type ObjectModels<M extends ModelMap> = { [K in keyof M]: "object" extends M[K]["kind"] ? K : never }[keyof M] & string;
+export type InquiryModels<M extends ModelMap> = { [K in keyof M]: "inquiry" extends M[K]["kind"] ? K : never }[keyof M] & string;
+
+/** What a form sends to inquiry model K: its fields but the `internal` ones. */
+export type InquiryData<M extends ModelMap, K extends keyof M> = Untyped<M> extends true ? { [field: string]: unknown } : M[K]["data"];
 
 // D is the number of levels left after this one; the server embeds three at most
 type Prev = [never, 0, 1, 2];

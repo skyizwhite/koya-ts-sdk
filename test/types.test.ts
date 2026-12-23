@@ -11,6 +11,7 @@ import type {
   Delivered,
   DeliveryKeys,
   DeployResult,
+  InquiryClient,
   ListQuery,
   Me,
   Media,
@@ -131,6 +132,27 @@ async function adminCalls() {
 }
 void adminCalls;
 
+declare const inquiries: InquiryClient<M>;
+async function inquiryCalls() {
+  const sent = await inquiries.submit("contact", { name: "Ann", email: "a@example.com", message: "Hi", topic: "work" });
+  expect<Equal<typeof sent, { id: string }>>();
+  // @ts-expect-error a required field is left out
+  await inquiries.submit("contact", { name: "Ann", email: "a@example.com" });
+  // @ts-expect-error an internal field is the owner's, not the form's
+  await inquiries.submit("contact", { name: "Ann", email: "a@example.com", message: "Hi", assignee: "Bob" });
+  // @ts-expect-error only an inquiry model takes inquiries
+  await inquiries.submit("blog", { title: "x" });
+  // @ts-expect-error an inquiry model is not delivered
+  await client.getList("contact");
+}
+void inquiryCalls;
+
+declare const untypedInquiries: InquiryClient;
+async function untypedInquiryCalls() {
+  await untypedInquiries.submit("anything", { x: 1 });
+}
+void untypedInquiryCalls;
+
 declare const untyped: Client;
 async function untypedCalls() {
   const page = await untyped.getList("anything", { include: ["a.b"], fields: ["id", "x"] });
@@ -147,7 +169,7 @@ const one: ContentQuery<"tags", "title"> = { include: ["tags"], fields: ["title"
 void query;
 void one;
 // the answers' types are exported by name
-expect<Equal<Misfit["version"], "draft" | "published">>();
+expect<Equal<Misfit["version"], "draft" | "published" | undefined>>();
 expect<Equal<Awaited<ReturnType<typeof admin.deleteMedia>>, Deleted>>();
 
 // only the types a user writes are exported; the shape koya types writes stays the SDK's own

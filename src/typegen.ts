@@ -52,6 +52,12 @@ function body(fields: Field[], delivered: boolean): string {
 function modelTypes(model: Model): string {
   const name = typeName(model.name);
   const fields = model.fields ?? [];
+  if (model.kind === "inquiry") {
+    return [
+      `/** \`${model.name}\` as a form sends it: its fields but the internal ones. */`,
+      `export interface ${name}Data ${body(fields.filter((f) => !("internal" in f && f.internal)), false)}`,
+    ].join("\n");
+  }
   return [
     `/** \`${model.name}\` as stored: media and references are ids. */`,
     `export interface ${name}Data ${body(fields, false)}`,
@@ -98,12 +104,12 @@ function refs(fields: Field[], customFields: Map<string, CustomField>): string[]
 
 function modelEntry(model: Model, customFields: Map<string, CustomField>): string {
   const name = typeName(model.name);
-  const entries = refs(model.fields ?? [], customFields);
+  const entries = model.kind === "inquiry" ? [] : refs(model.fields ?? [], customFields);
   return [
     `  ${JSON.stringify(model.name)}: {`,
     `    kind: ${JSON.stringify(model.kind)};`,
     `    data: ${name}Data;`,
-    `    fields: ${name}Fields;`,
+    `    fields: ${model.kind === "inquiry" ? "{}" : `${name}Fields`};`,
     `    refs: ${entries.length ? `{ ${entries.join("; ")} }` : "{}"};`,
     "  };",
   ].join("\n");

@@ -27,8 +27,13 @@ export const ChangeOp = {
   rename_field: 'rename_field',
   change_field_type: 'change_field_type',
   change_field_options: 'change_field_options',
+  rename_status: 'rename_status',
+  change_statuses: 'change_statuses',
 } as const;
 
+/**
+ * The content's version that does not fit; an inquiry has none, and its misfit leaves it out
+ */
 export type MisfitVersion = typeof MisfitVersion[keyof typeof MisfitVersion];
 
 
@@ -39,21 +44,22 @@ export const MisfitVersion = {
 
 export interface Misfit {
   id: string;
-  /** The name the admin UI shows for the content: its model's label field, or its id */
+  /** The name the admin UI shows for the content or the inquiry: its model's label field, or its id */
   label: string;
-  /** The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row */
+  /** The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row; for an inquiry, `status` or an internal field */
   field: string;
-  version: MisfitVersion;
+  /** The content's version that does not fit; an inquiry has none, and its misfit leaves it out */
+  version?: MisfitVersion;
   message: string;
 }
 
 export interface Change {
   op: ChangeOp;
-  /** `webhooks`, `customFields`, `model`, `model.field`, or `model.field.subfield` inside a custom field (`model.field[customField].subfield` in a repeater) */
+  /** `webhooks`, `customFields`, `model`, `model.field`, `model.statuses`, or `model.field.subfield` inside a custom field (`model.field[customField].subfield` in a repeater) */
   path: string;
   destructive: boolean;
   description: string;
-  /** Stored contents that do not fit a tightened option or a required field added; present only when there are some */
+  /** Stored contents that do not fit a tightened option or a required field added, or inquiries at a status taken away or whose internal field does not fit a tightened option; present only when there are some */
   misfits?: Misfit[];
 }
 
@@ -74,9 +80,24 @@ export interface Me {
   version: string;
 }
 
+export type WebhookEvent = typeof WebhookEvent[keyof typeof WebhookEvent];
+
+
+export const WebhookEvent = {
+  publish: 'publish',
+  unpublish: 'unpublish',
+  delete: 'delete',
+  draft: 'draft',
+  discard: 'discard',
+  deploy: 'deploy',
+  submit: 'submit',
+} as const;
+
 /**
- * Belongs to the space and fires for every model unless `only` narrows it.
- * Sent every event; the payload's `event` says which.
+ * Belongs to the space and fires for every model unless `only` narrows it,
+ * and on every event but `submit` unless `on` names the events; the
+ * payload's `event` says which. `submit` is sent only to a webhook whose
+ * `on` names it.
  */
 export interface Webhook {
   /**
@@ -91,6 +112,8 @@ export interface Webhook {
   url: string;
   /** The model name, or model names without repeats, this webhook is narrowed to; absent means every model. */
   only?: string | string[];
+  /** The event, or events without repeats, this webhook is sent; absent means every event but `submit`. */
+  on?: WebhookEvent | WebhookEvent[];
 }
 
 export type ModelKind = typeof ModelKind[keyof typeof ModelKind];
@@ -99,6 +122,7 @@ export type ModelKind = typeof ModelKind[keyof typeof ModelKind];
 export const ModelKind = {
   list: 'list',
   object: 'object',
+  inquiry: 'inquiry',
 } as const;
 
 /**
@@ -120,11 +144,17 @@ export const TextFieldType = {
  */
 export type FieldHelp = string;
 
+/**
+ * An `inquiry` model's field only: `true` makes it the owner's to fill in on the admin UI. A form does not send it, and it cannot be `required`
+ */
+export type FieldInternal = boolean;
+
 export interface TextField {
   name: FieldName;
   type: TextFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
   /** @minimum 1 */
   maxLength?: number;
@@ -145,6 +175,7 @@ export interface TextareaField {
   type: TextareaFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
   /** @minimum 1 */
   maxLength?: number;
@@ -177,6 +208,7 @@ export interface NumberField {
   type: NumberFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
   min?: number;
   max?: number;
@@ -195,6 +227,7 @@ export interface BooleanField {
   type: BooleanFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
   /** `true` sets the field on a new content whose data leaves it out; a `false` or `null` given for the field gets no default */
   default?: boolean;
@@ -212,6 +245,7 @@ export interface DateField {
   type: DateFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
 }
 
@@ -227,6 +261,7 @@ export interface DatetimeField {
   type: DatetimeFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
 }
 
@@ -242,6 +277,7 @@ export interface SelectField {
   type: SelectFieldType;
   was?: FieldName;
   help?: FieldHelp;
+  internal?: FieldInternal;
   required?: boolean;
   /**
      * @minItems 1
@@ -360,6 +396,18 @@ export interface RepeaterField {
  */
 export type Field = TextField | TextareaField | RichtextField | NumberField | BooleanField | DateField | DatetimeField | SelectField | MediaField | ReferenceField | SlugField | CustomFieldField | RepeaterField;
 
+export interface Status {
+  /** @minLength 1 */
+  name: string;
+  /** An inquiry at this status is left out of the admin UI's list until the list is filtered by it. The first status cannot be archived. */
+  archived?: boolean;
+  /**
+     * The name this status had; a deploy moves its inquiries to the new name, and a GET never returns it.
+     * @minLength 1
+     */
+  was?: string;
+}
+
 export interface Model {
   /** @pattern ^[a-z][a-z0-9-]*$ */
   name: string;
@@ -377,7 +425,7 @@ export interface Model {
   /**
      * A text or slug field of this model, not one inside a custom
      * field, whose value the admin UI
-     * shows for a content. Absent, a content is shown by its id.
+     * shows for a content. See schema.md.
      */
   label?: string;
   /**
@@ -396,6 +444,11 @@ export interface Model {
   was?: string;
   /** Responses always carry it. */
   fields?: Field[];
+  /**
+     * An `inquiry` model's statuses, at least one, and no other model's.
+     * A new inquiry starts at the first. See schema.md.
+     */
+  statuses?: Status[];
 }
 
 /**
@@ -604,17 +657,17 @@ export type BadQueryResponse = ApiError;
 export type InvalidSchemaResponse = ApiError;
 
 /**
- * `unauthorized`: missing or wrong delivery key or management key
+ * `unauthorized`: missing or wrong delivery, inquiry or management key; a key of another kind is a wrong one
  */
 export type UnauthorizedResponse = ApiError;
 
 /**
- * `forbidden`: the delivery or management key belongs to another space; a space that does not exist is another space too
+ * `forbidden`: the delivery, inquiry or management key belongs to another space; a space that does not exist is another space too
  */
 export type ForbiddenResponse = ApiError;
 
 /**
- * `not_found`: unknown model, content, media or endpoint; a path ending in a slash or a method the route does not list is no endpoint
+ * `not_found`: unknown model, content, media or endpoint; an `inquiry` model has no contents, so a route to its contents answers it; a path ending in a slash or a method the route does not list is no endpoint
  */
 export type NotFoundResponse = ApiError;
 
@@ -622,6 +675,11 @@ export type NotFoundResponse = ApiError;
  * `too_large`: the request body is over 21 MB
  */
 export type TooLargeResponse = ApiError;
+
+/**
+ * `too_large`: the request body is over 64 KB
+ */
+export type InquiryTooLargeResponse = ApiError;
 
 /**
  * `validation_failed`: `details` lists each problem (codes are in schema.md)
@@ -876,6 +934,20 @@ include?: IncludeParameter;
  * The content's draft key (from the admin API or the editor's preview link) serves its draft instead of the published data. The contents it embeds through `include` stay published.
  */
 draftKey?: DraftKeyParameter;
+};
+
+/**
+ * Field values by name, as the model declares them
+ */
+export type SubmitInquiryBodyData = { [key: string]: unknown };
+
+export type SubmitInquiryBody = {
+  /** Field values by name, as the model declares them */
+  data: SubmitInquiryBodyData;
+};
+
+export type SubmitInquiry201 = {
+  id: string;
 };
 
 export type GetHealth200 = {
@@ -1134,6 +1206,53 @@ export const getObject = async (space: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getSubmitInquiryUrl = (space: string,
+    model: string,) => {
+
+
+
+
+  return `/api/v1/${space}/inquiries/${model}`
+}
+
+/**
+ * Keeps what a site's form sent as a new inquiry of an `inquiry` model,
+ * at the model's first status, and sends it as `submit` to the webhooks
+ * that take it (see webhooks.md). `data` is checked as a content's is,
+ * and kept as it was sent, a field sent as `null` being one not sent. An
+ * `internal` field is not sent; one that is is `unknown_field`. 404
+ * for a model that is not an `inquiry` model.
+ * @summary Send an inquiry
+ */
+export const submitInquiry = async (space: string,
+    model: string,
+    submitInquiryBody: SubmitInquiryBody, options?: Parameters<typeof koyaFetch>[1]): Promise<SubmitInquiry201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return koyaFetch<SubmitInquiry201>(getSubmitInquiryUrl(space,model),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(submitInquiryBody)
   }
 );}
 
@@ -2009,7 +2128,8 @@ export const getUploadMediaUrl = (space: string,) => {
 
 /**
  * `multipart/form-data` with one or more `file` parts and an optional `alt`
- * applied to all of them; any other part is refused with `400 bad_request`. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
+ * applied to all of them; any other part is refused with `400 bad_request`,
+ * and so is a body with no `file` part or one that cannot be read. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
  * together, decided by the file's leading bytes; the part's Content-Type is
  * ignored. The whole request body is limited to 21 MB. A JPEG, PNG or WebP
  * is stored without its metadata but its orientation and colour profile.

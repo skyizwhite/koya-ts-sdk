@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: koya
-  version: 1.0.0
+  version: 1.2.0
   summary: Delivery and admin APIs of a koya server
   description: |
     Two JSON APIs on one server.
@@ -15,6 +15,11 @@ info:
       `Access-Control-Max-Age: 86400`, and every answer carries
       `Access-Control-Allow-Origin: *`. The admin API answers no cross-origin
       request.
+    * An **inquiry key** (`koya_inq_…`, made on the space's *Keys* page)
+      sends an inquiry to an `inquiry` model, `POST /api/v1/{space}/inquiries/{model}`,
+      and does nothing else; no other key sends one. It is meant for the site's
+      server: the preflight allows only `GET`, so a page on another origin
+      cannot send one.
     * The **admin API** (`/admin/api/v1`) manages the schema, contents, keys and media
       with a **management key** (made on the space's *Keys* page) as a Bearer
       token. A key belongs to one space: every route but `/admin/api/v1/me` names a
@@ -26,20 +31,21 @@ info:
     carries `WWW-Authenticate: Bearer`. Sent with a valid key, a path outside `v1`, or
     too short to name a space, answers `404`, not `403`.
 
-    Bodies use camelCase keys. A delivery or admin API JSON body holding a key
+    Bodies use camelCase keys. A JSON body holding a key
     its operation does not take, or a media upload holding a part it does not
     take, is refused with `400 bad_request`, except the schema document, whose
-    unknown keys are `invalid_schema`. A delivery or
-    admin API route that takes no body takes none or `{}`. One that takes a
+    unknown keys are `invalid_schema`. A route that takes no body takes none or
+    `{}`. One that takes a
     JSON body, or none, answers `400 bad_json` to a body that is not a JSON
     object, such as a form. Timestamps are ISO 8601 in UTC with milliseconds
     (`2026-09-20T05:04:03.123Z`). Every error is
     `{"error": {"code", "message", "details"?}}`; any route can also answer
     `500 internal_error`. An admin API route given a request body over 21 MB,
-    or a delivery API route given one over 64 KB, answers `413 too_large`.
-    A delivery or admin API route given a JSON or multipart
-    body it cannot read, such as JSON that is not well formed or nests more
-    than 128 levels deep, answers `400 bad_json`. The
+    or a route under `/api/v1`, the inquiry route included, given one over
+    64 KB, answers `413 too_large`.
+    A route other than a media upload given JSON it
+    cannot read, such as JSON that is not well formed or nests more than 128
+    levels deep, answers `400 bad_json`. The
     schema document is specified in schema.md, and what a webhook is sent in
     webhooks.md. koya-ts-sdk (https://github.com/skyizwhite/koya-ts-sdk) wraps them.
   license:
@@ -58,6 +64,8 @@ tags:
     description: The caller and the server itself
   - name: delivery
     description: Published content, read with a delivery key
+  - name: inquiries
+    description: What a site's form sends, with an inquiry key
   - name: schema
     description: The stored schema and the diff against a new one
   - name: lists
@@ -181,6 +189,49 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/{space}/inquiries/{model}:
+    post:
+      operationId: submitInquiry
+      tags: [inquiries]
+      summary: Send an inquiry
+      description: |
+        Keeps what a site's form sent as a new inquiry of an `inquiry` model,
+        at the model's first status, and sends it as `submit` to the webhooks
+        that take it (see webhooks.md). `data` is checked as a content's is,
+        and kept as it was sent, a field sent as `null` being one not sent. An
+        `internal` field is not sent; one that is is `unknown_field`. 404
+        for a model that is not an `inquiry` model.
+      security: [{ inquiryKey: [] }]
+      parameters:
+        - $ref: "#/components/parameters/space"
+        - $ref: "#/components/parameters/model"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { type: object, description: "Field values by name, as the model declares them" }
+      responses:
+        "201":
+          description: The inquiry is kept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                additionalProperties: false
+                properties:
+                  id: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/InquiryTooLarge" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   /health:
     get:
       operationId: getHealth
@@ -271,7 +322,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: "`destructive_changes`: destructive changes without `force=true`; `contents_do_not_fit`: stored contents do not fit a tightened option or a required field added, with or without `force`. `details` lists every change, with its `misfits`"
+          description: "`destructive_changes`: destructive changes without `force=true`; `contents_do_not_fit`: stored contents do not fit a tightened option or a required field added, or inquiries are at a status taken away or hold an internal field's value that does not fit a tightened option, with or without `force`. `details` lists every change, with its `misfits`; `two_factor_required`: the schema has an inquiry model while two-factor login is off"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
@@ -306,6 +357,11 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "`two_factor_required`: the schema has an inquiry model while two-factor login is off"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
         "413": { $ref: "#/components/responses/TooLarge" }
 
   /admin/api/v1/{space}/lists/{model}:
@@ -852,7 +908,8 @@ paths:
       summary: Upload images
       description: |
         `multipart/form-data` with one or more `file` parts and an optional `alt`
-        applied to all of them; any other part is refused with `400 bad_request`. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
+        applied to all of them; any other part is refused with `400 bad_request`,
+        and so is a body with no `file` part or one that cannot be read. PNG, JPEG, GIF and WebP, up to 20 MB each and 20 MB
         together, decided by the file's leading bytes; the part's Content-Type is
         ignored. The whole request body is limited to 21 MB. A JPEG, PNG or WebP
         is stored without its metadata but its orientation and colour profile.
@@ -965,6 +1022,10 @@ components:
       type: http
       scheme: bearer
       description: A delivery key of the space being read (`koya_…`); one from another space is 403.
+    inquiryKey:
+      type: http
+      scheme: bearer
+      description: An inquiry key (`koya_inq_…`) from the space's Keys page in the admin UI. It sends inquiries to that one space and reaches nothing else; another space's route is 403.
     managementKey:
       type: http
       scheme: bearer
@@ -1093,7 +1154,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     Unauthorized:
-      description: "`unauthorized`: missing or wrong delivery key or management key"
+      description: "`unauthorized`: missing or wrong delivery, inquiry or management key; a key of another kind is a wrong one"
       headers:
         WWW-Authenticate:
           schema: { type: string, const: Bearer }
@@ -1101,17 +1162,22 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     Forbidden:
-      description: "`forbidden`: the delivery or management key belongs to another space; a space that does not exist is another space too"
+      description: "`forbidden`: the delivery, inquiry or management key belongs to another space; a space that does not exist is another space too"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     NotFound:
-      description: "`not_found`: unknown model, content, media or endpoint; a path ending in a slash or a method the route does not list is no endpoint"
+      description: "`not_found`: unknown model, content, media or endpoint; an `inquiry` model has no contents, so a route to its contents answers it; a path ending in a slash or a method the route does not list is no endpoint"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
     TooLarge:
       description: "`too_large`: the request body is over 21 MB"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    InquiryTooLarge:
+      description: "`too_large`: the request body is over 64 KB"
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ApiError" }
@@ -1178,7 +1244,7 @@ components:
       required: [space, version]
       properties:
         space: { type: string, description: "the space the management key is limited to" }
-        version: { type: string, examples: ["1.0.0"] }
+        version: { type: string, examples: ["1.2.0"] }
 
     Schema:
       type: object
@@ -1222,7 +1288,7 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, pattern: "^[a-z][a-z0-9-]*$" }
-        kind: { type: string, enum: [list, object] }
+        kind: { type: string, enum: [list, object, inquiry] }
         previewUrl:
           type: string
           pattern: "^[Hh][Tt][Tt][Pp][Ss]?://."
@@ -1236,7 +1302,7 @@ components:
           description: |
             A text or slug field of this model, not one inside a custom
             field, whose value the admin UI
-            shows for a content. Absent, a content is shown by its id.
+            shows for a content. See schema.md.
         history:
           type: boolean
           description: |
@@ -1255,6 +1321,26 @@ components:
           type: array
           description: Responses always carry it.
           items: { $ref: "#/components/schemas/Field" }
+        statuses:
+          type: array
+          description: |
+            An `inquiry` model's statuses, at least one, and no other model's.
+            A new inquiry starts at the first. See schema.md.
+          items: { $ref: "#/components/schemas/Status" }
+
+    Status:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1 }
+        archived:
+          type: boolean
+          description: An inquiry at this status is left out of the admin UI's list until the list is filtered by it. The first status cannot be archived.
+        was:
+          type: string
+          minLength: 1
+          description: The name this status had; a deploy moves its inquiries to the new name, and a GET never returns it.
 
     Field:
       description: |
@@ -1298,6 +1384,10 @@ components:
       pattern: "^[a-z][a-zA-Z0-9]*$"
       description: Not one of the system fields `id`, `createdAt`, `updatedAt`, `publishedAt`, `revisedAt`.
 
+    FieldInternal:
+      type: boolean
+      description: "An `inquiry` model's field only: `true` makes it the owner's to fill in on the admin UI. A form does not send it, and it cannot be `required`"
+
     FieldHelp:
       type: string
       minLength: 1
@@ -1312,6 +1402,7 @@ components:
         type: { type: string, const: text }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
         maxLength: { type: integer, minimum: 1 }
         pattern: { type: string, description: A Perl-style regular expression }
@@ -1326,6 +1417,7 @@ components:
         type: { type: string, const: textarea }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
         maxLength: { type: integer, minimum: 1 }
 
@@ -1349,6 +1441,7 @@ components:
         type: { type: string, const: number }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
         min: { type: number }
         max: { type: number }
@@ -1363,6 +1456,7 @@ components:
         type: { type: string, const: boolean }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
         default: { type: boolean, description: "`true` sets the field on a new content whose data leaves it out; a `false` or `null` given for the field gets no default" }
 
@@ -1375,6 +1469,7 @@ components:
         type: { type: string, const: date }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
 
     DatetimeField:
@@ -1386,6 +1481,7 @@ components:
         type: { type: string, const: datetime }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
 
     SelectField:
@@ -1397,6 +1493,7 @@ components:
         type: { type: string, const: select }
         was: { $ref: "#/components/schemas/FieldName" }
         help: { $ref: "#/components/schemas/FieldHelp" }
+        internal: { $ref: "#/components/schemas/FieldInternal" }
         required: { type: boolean }
         options:
           type: array
@@ -1482,8 +1579,10 @@ components:
     Webhook:
       type: object
       description: |
-        Belongs to the space and fires for every model unless `only` narrows it.
-        Sent every event; the payload's `event` says which.
+        Belongs to the space and fires for every model unless `only` narrows it,
+        and on every event but `submit` unless `on` names the events; the
+        payload's `event` says which. `submit` is sent only to a webhook whose
+        `on` names it.
       required: [url]
       additionalProperties: false
       properties:
@@ -1499,6 +1598,17 @@ components:
             - type: array
               uniqueItems: true
               items: { type: string, pattern: "^[a-z][a-z0-9-]*$" }
+        on:
+          description: The event, or events without repeats, this webhook is sent; absent means every event but `submit`.
+          oneOf:
+            - $ref: "#/components/schemas/WebhookEvent"
+            - type: array
+              uniqueItems: true
+              items: { $ref: "#/components/schemas/WebhookEvent" }
+
+    WebhookEvent:
+      type: string
+      enum: [publish, unpublish, delete, draft, discard, deploy, submit]
 
     Change:
       type: object
@@ -1508,23 +1618,23 @@ components:
           type: string
           enum: [change_webhooks, change_custom_fields, add_model, remove_model, rename_model, change_kind,
                  change_model_options, add_field, remove_field, rename_field,
-                 change_field_type, change_field_options]
-        path: { type: string, description: "`webhooks`, `customFields`, `model`, `model.field`, or `model.field.subfield` inside a custom field (`model.field[customField].subfield` in a repeater)", examples: ["blog.title", "page.blocks[heading].level"] }
+                 change_field_type, change_field_options, rename_status, change_statuses]
+        path: { type: string, description: "`webhooks`, `customFields`, `model`, `model.field`, `model.statuses`, or `model.field.subfield` inside a custom field (`model.field[customField].subfield` in a repeater)", examples: ["blog.title", "page.blocks[heading].level"] }
         destructive: { type: boolean }
         description: { type: string, examples: ["+ blog.title (text)"] }
         misfits:
-          description: Stored contents that do not fit a tightened option or a required field added; present only when there are some
+          description: Stored contents that do not fit a tightened option or a required field added, or inquiries at a status taken away or whose internal field does not fit a tightened option; present only when there are some
           type: array
           items: { $ref: "#/components/schemas/Misfit" }
 
     Misfit:
       type: object
-      required: [id, label, field, version, message]
+      required: [id, label, field, message]
       properties:
         id: { type: string }
-        label: { type: string, description: "The name the admin UI shows for the content: its model's label field, or its id", examples: ["Hello world"] }
-        field: { type: string, description: "The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row", examples: ["title", "blocks[1].text"] }
-        version: { type: string, enum: [published, draft] }
+        label: { type: string, description: "The name the admin UI shows for the content or the inquiry: its model's label field, or its id", examples: ["Hello world"] }
+        field: { type: string, description: "The field, `field.subfield` inside a custom field, or `field[index]` / `field[index].subfield` in a repeater's row; for an inquiry, `status` or an internal field", examples: ["title", "blocks[1].text"] }
+        version: { type: string, enum: [published, draft], description: "The content's version that does not fit; an inquiry has none, and its misfit leaves it out" }
         message: { type: string, examples: ["must be at most 50 characters"] }
 
     Plan:

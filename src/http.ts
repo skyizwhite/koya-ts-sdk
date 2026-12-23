@@ -4,6 +4,7 @@ import type { ApiError, Change, ValidationProblem } from "./generated/koya.ts";
 export interface Transport {
   baseUrl: string;
   deliveryKey?: string | undefined;
+  inquiryKey?: string | undefined;
   managementKey?: string | undefined;
   fetch?: typeof globalThis.fetch | undefined;
 }
@@ -31,6 +32,10 @@ export class KoyaError extends Error {
 }
 
 function authHeaders(path: string, transport: Transport): Record<string, string> {
+  if (/^\/api\/v1\/[^/]+\/inquiries\//.test(path)) {
+    if (!transport.inquiryKey) throw new Error("koya-ts-sdk: sending an inquiry needs an inquiryKey");
+    return { Authorization: `Bearer ${transport.inquiryKey}` };
+  }
   if (path.startsWith("/api/")) {
     if (!transport.deliveryKey) throw new Error("koya-ts-sdk: the delivery API needs a deliveryKey");
     return { Authorization: `Bearer ${transport.deliveryKey}` };
@@ -49,7 +54,7 @@ function isApiError(value: unknown): value is ApiError {
 /** The mutator every generated call goes through (see orval.config.ts). */
 export async function koyaFetch<T>(path: string, init: KoyaRequestInit): Promise<T> {
   const { transport, ...request } = init;
-  if (!transport) throw new Error("koya-ts-sdk: call the API through createClient or createAdminClient");
+  if (!transport) throw new Error("koya-ts-sdk: call the API through createClient, createInquiryClient or createAdminClient");
   const headers = new Headers(request.headers);
   headers.set("Accept", "application/json");
   for (const [name, value] of Object.entries(authHeaders(path, transport))) headers.set(name, value);

@@ -1,5 +1,7 @@
 export { createClient } from "./client.ts";
 export type { Client, ClientOptions, ContentList, ContentQuery, ListQuery } from "./client.ts";
+export { createInquiryClient } from "./inquiry.ts";
+export type { InquiryClient, InquiryClientOptions } from "./inquiry.ts";
 export { createAdminClient } from "./admin.ts";
 export type {
   AdminClient,
@@ -19,7 +21,18 @@ export { generateTypes } from "./typegen.ts";
 export type { GenerateTypesOptions } from "./typegen.ts";
 export { KoyaError } from "./http.ts";
 // the types a user writes, and those the clients' types are written in
-export type { Delivered, FieldName, IncludePath, ListModels, ModelMap, ObjectModels, Selected, SystemFields } from "./models.ts";
+export type {
+  Delivered,
+  FieldName,
+  IncludePath,
+  InquiryData,
+  InquiryModels,
+  ListModels,
+  ModelMap,
+  ObjectModels,
+  Selected,
+  SystemFields,
+} from "./models.ts";
 export type {
   Change,
   CreatedDeliveryKey,
@@ -36,6 +49,7 @@ export type {
   Model,
   Plan,
   Schema,
+  Status,
   ValidationProblem,
   Webhook,
 } from "./generated/koya.ts";
