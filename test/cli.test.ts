@@ -308,7 +308,7 @@ test("deploy is refused while contents do not fit, and force is not tried", asyn
   requests.length = 0;
   const { code, stdout } = await run("deploy", "--space", "fit");
   assert.equal(code, 1);
-  assert.match(stdout, /do not fit/);
+  assert.match(stdout, /^The deploy is refused/m);
   assert.match(stdout, /^ {4}Lisp \(t1\) name \(draft\): is required$/m);
   assert.deepEqual(
     requests.map((r) => r.url),
