@@ -202,6 +202,15 @@ defineSchema({
     { name: "h", fields: [{ name: "t", type: "text", internal: true }] },
   ],
 });
+// a webhook names, per model, the field or fields it sends
+defineSchema({
+  webhooks: [
+    { label: "chat", url: "https://chat.example/hook", on: "submit", fields: { contact: ["subject", "topic"], blog: "title" } },
+    // @ts-expect-error the fields are given per model
+    { label: "flat", url: "https://chat.example/hook", fields: ["subject"] },
+  ],
+  models: [],
+});
 const seo: CustomField = { name: "seo", fields: [{ name: "title", type: "text" }] };
 void seo;
 

@@ -94,6 +94,19 @@ export const WebhookEvent = {
 } as const;
 
 /**
+ * Not one of the system fields `id`, `createdAt`, `updatedAt`, `publishedAt`, `revisedAt`.
+ * @pattern ^[a-z][a-zA-Z0-9]*$
+ */
+export type FieldName = string;
+
+/**
+ * For a model, the field name, or field names without repeats, the
+ * payload carries of it, beside what it always carries (see
+ * schema.md); a model absent from it is sent with every field.
+ */
+export type WebhookFields = {[key: string]: FieldName | FieldName[]};
+
+/**
  * Belongs to the space and fires for every model unless `only` narrows it,
  * and on every event but `submit` unless `on` names the events; the
  * payload's `event` says which. `submit` is sent only to a webhook whose
@@ -114,6 +127,12 @@ export interface Webhook {
   only?: string | string[];
   /** The event, or events without repeats, this webhook is sent; absent means every event but `submit`. */
   on?: WebhookEvent | WebhookEvent[];
+  /**
+     * For a model, the field name, or field names without repeats, the
+     * payload carries of it, beside what it always carries (see
+     * schema.md); a model absent from it is sent with every field.
+     */
+  fields?: WebhookFields;
 }
 
 export type ModelKind = typeof ModelKind[keyof typeof ModelKind];
@@ -124,12 +143,6 @@ export const ModelKind = {
   object: 'object',
   inquiry: 'inquiry',
 } as const;
-
-/**
- * Not one of the system fields `id`, `createdAt`, `updatedAt`, `publishedAt`, `revisedAt`.
- * @pattern ^[a-z][a-zA-Z0-9]*$
- */
-export type FieldName = string;
 
 export type TextFieldType = typeof TextFieldType[keyof typeof TextFieldType];
 
